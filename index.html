@@ -95,6 +95,11 @@ dialog::backdrop{background:rgba(20,24,30,.6)}
 .pane img{display:block;max-width:100%;max-height:100%;margin:auto}
 .pane.actual img{max-width:none;max-height:none}
 details{margin-top:8px;font-size:.85rem;color:var(--sub)}
+#pwDlg{width:min(440px,94vw)}
+#pwDlg form{padding:16px 18px}
+#pwDlg h3{margin:0 0 6px;font-size:1.05rem}
+#pwIn{font-size:1.1rem;width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #bbb;border-radius:6px;margin:8px 0}
+#pwMsg:empty{display:none}
 footer{max-width:880px;margin:0 auto;padding:0 16px 30px;font-size:.8rem;color:var(--sub)}
 [hidden]{display:none!important}
 </style>
@@ -212,7 +217,19 @@ footer{max-width:880px;margin:0 auto;padding:0 16px 30px;font-size:.8rem;color:v
   </div>
 </dialog>
 
-<footer>PDFはかり — 単一HTML・オフラインで動作します。CMYK画像は色空間を変えずに圧縮します（画面の縮小表示・比較の色は目安です）。パスワード付きPDF、JPEG 2000・JBIG2などの画像、ページに直接書き込まれた画像は圧縮の対象外です（元のまま残します）。</footer>
+<dialog id="pwDlg">
+  <form method="dialog" id="pwForm">
+    <h3>パスワードを入力してください</h3>
+    <p class="hint" id="pwFile"></p>
+    <input type="password" id="pwIn" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="PDFのパスワード">
+    <label class="chk"><input type="checkbox" id="pwShow"> <span>パスワードを表示する</span></label>
+    <p class="status err" id="pwMsg" role="alert"></p>
+    <p class="hint">入力したパスワードは、この画面で鍵を開けるためだけに使います。保存も送信もしません。作成するPDFには、元と同じ保護（パスワード・印刷や編集の制限）を掛けます。</p>
+    <div class="row"><button type="submit" class="primary" id="pwOk">開く</button><button type="button" class="secondary" id="pwCancel">やめる</button></div>
+  </form>
+</dialog>
+
+<footer>PDFはかり — 単一HTML・オフラインで動作します。CMYK画像は色空間を変えずに圧縮します（画面の縮小表示・比較の色は目安です）。パスワード付きPDFは、元と同じ保護を掛け直して書き出します（証明書で保護されたPDFは対象外）。JPEG 2000・JBIG2などの画像、ページに直接書き込まれた画像は圧縮の対象外です（元のまま残します）。</footer>
 
 <script>
 "use strict";
@@ -478,16 +495,326 @@ class Parser{
 }
 
 /* =====================================================================
+   4a. 暗号（パスワード付きPDF：標準方式の RC4・AES-128・AES-256）
+   読み込み時に復号し、書き出し時に元と同じ方式・鍵で暗号化し直す
+   ===================================================================== */
+const MD5K=new Int32Array(64);for(let i=0;i<64;i++)MD5K[i]=Math.floor(Math.abs(Math.sin(i+1))*4294967296)|0;
+const MD5S=[7,12,17,22,5,9,14,20,4,11,16,23,6,10,15,21];
+function md5(d){
+  const n=d.length,tot=(((n+8)>>>6)+1)*64,b=new Uint8Array(tot);b.set(d);b[n]=0x80;
+  const bits=n*8;for(let i=0;i<4;i++)b[tot-8+i]=(bits>>>(8*i))&255;b[tot-4]=Math.floor(bits/4294967296)&255;
+  let a0=0x67452301,b0=0xefcdab89|0,c0=0x98badcfe|0,d0=0x10325476;const M=new Int32Array(16);
+  for(let o=0;o<tot;o+=64){
+    for(let i=0;i<16;i++)M[i]=b[o+i*4]|b[o+i*4+1]<<8|b[o+i*4+2]<<16|b[o+i*4+3]<<24;
+    let A=a0,B=b0,C=c0,D=d0;
+    for(let i=0;i<64;i++){let F,g;
+      if(i<16){F=(B&C)|(~B&D);g=i;}else if(i<32){F=(D&B)|(~D&C);g=(5*i+1)&15;}else if(i<48){F=B^C^D;g=(3*i+5)&15;}else{F=C^(B|~D);g=(7*i)&15;}
+      F=(F+A+MD5K[i]+M[g])|0;A=D;D=C;C=B;const s=MD5S[(i>>4)*4+(i&3)];B=(B+((F<<s)|(F>>>(32-s))))|0;}
+    a0=(a0+A)|0;b0=(b0+B)|0;c0=(c0+C)|0;d0=(d0+D)|0;}
+  const r=new Uint8Array(16);[a0,b0,c0,d0].forEach((v,i)=>{for(let j=0;j<4;j++)r[i*4+j]=(v>>>(8*j))&255;});return r;
+}
+function rc4(key,d){
+  const S=new Uint8Array(256);for(let i=0;i<256;i++)S[i]=i;
+  for(let i=0,j=0;i<256;i++){j=(j+S[i]+key[i%key.length])&255;const t=S[i];S[i]=S[j];S[j]=t;}
+  const o=new Uint8Array(d.length);
+  for(let k=0,i=0,j=0;k<d.length;k++){i=(i+1)&255;j=(j+S[i])&255;const t=S[i];S[i]=S[j];S[j]=t;o[k]=d[k]^S[(S[i]+S[j])&255];}
+  return o;
+}
+function concatBytes(...a){let n=0;for(const x of a)n+=x.length;const r=new Uint8Array(n);let o=0;for(const x of a){r.set(x,o);o+=x.length;}return r;}
+// SHA-2 の定数は素数の平方根・立方根から整数演算で正確に作る
+let SHA_C=null;
+function shaConsts(){
+  if(SHA_C)return SHA_C;
+  const primes=[];for(let n=2;primes.length<80;n++){let p=true;for(const q of primes){if(q*q>n)break;if(n%q===0){p=false;break;}}if(p)primes.push(n);}
+  const iroot=(n,k)=>{let x=BigInt(Math.floor(Math.pow(Number(n),1/k)));const K=BigInt(k),K1=K-1n;
+    for(let i=0;i<200;i++){const y=(K1*x+n/(x**K1))/K;if(y===x)break;x=y;}
+    while(x**K>n)x--;while((x+1n)**K<=n)x++;return x;};
+  const frac=(p,k,bits)=>iroot(BigInt(p)<<BigInt(bits*k),k)&((1n<<BigInt(bits))-1n);
+  const k256=new Uint32Array(64),iv256=new Uint32Array(8),k512=new Uint32Array(160),iv512=new Uint32Array(16),iv384=new Uint32Array(16);
+  for(let i=0;i<64;i++)k256[i]=Number(frac(primes[i],3,32));
+  for(let i=0;i<8;i++)iv256[i]=Number(frac(primes[i],2,32));
+  const put=(a,i,v)=>{a[2*i]=Number(v>>32n);a[2*i+1]=Number(v&0xffffffffn);};
+  for(let i=0;i<80;i++)put(k512,i,frac(primes[i],3,64));
+  for(let i=0;i<8;i++){put(iv512,i,frac(primes[i],2,64));put(iv384,i,frac(primes[i+8],2,64));}
+  return SHA_C={k256,iv256,k512,iv512,iv384};
+}
+function shaPad(d,blk){
+  const n=d.length,lenB=blk/8,tot=Math.ceil((n+1+lenB)/blk)*blk,b=new Uint8Array(tot);b.set(d);b[n]=0x80;
+  const bits=n*8;b[tot-1]=bits&255;b[tot-2]=(bits>>>8)&255;b[tot-3]=(bits>>>16)&255;b[tot-4]=(bits>>>24)&255;b[tot-5]=Math.floor(bits/4294967296)&255;
+  return b;
+}
+function sha256(d){
+  const{k256:K,iv256}=shaConsts();const H=Uint32Array.from(iv256);const b=shaPad(d,64);const W=new Uint32Array(64);
+  const rr=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let o=0;o<b.length;o+=64){
+    for(let i=0;i<16;i++)W[i]=(b[o+4*i]<<24|b[o+4*i+1]<<16|b[o+4*i+2]<<8|b[o+4*i+3])>>>0;
+    for(let i=16;i<64;i++){const x=W[i-15],y=W[i-2];W[i]=(W[i-16]+(rr(x,7)^rr(x,18)^(x>>>3))+W[i-7]+(rr(y,17)^rr(y,19)^(y>>>10)))>>>0;}
+    let a=H[0],bb=H[1],c=H[2],dd=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+    for(let i=0;i<64;i++){
+      const t1=(h+(rr(e,6)^rr(e,11)^rr(e,25))+((e&f)^(~e&g))+K[i]+W[i])>>>0;
+      const t2=((rr(a,2)^rr(a,13)^rr(a,22))+((a&bb)^(a&c)^(bb&c)))>>>0;
+      h=g;g=f;f=e;e=(dd+t1)>>>0;dd=c;c=bb;bb=a;a=(t1+t2)>>>0;}
+    H[0]+=a;H[1]+=bb;H[2]+=c;H[3]+=dd;H[4]+=e;H[5]+=f;H[6]+=g;H[7]+=h;}
+  const r=new Uint8Array(32);for(let i=0;i<8;i++){r[4*i]=H[i]>>>24;r[4*i+1]=H[i]>>>16;r[4*i+2]=H[i]>>>8;r[4*i+3]=H[i];}return r;
+}
+function sha512(d,is384){
+  const C=shaConsts(),K=C.k512,H=Uint32Array.from(is384?C.iv384:C.iv512);const b=shaPad(d,128);const W=new Uint32Array(160);
+  // 64ビット値を（上位, 下位）の32ビット2つで扱う
+  const rH=(h,l,n)=>n<32?((h>>>n)|(l<<(32-n)))>>>0:((l>>>(n-32))|(h<<(64-n)))>>>0;
+  const rL=(h,l,n)=>n<32?((l>>>n)|(h<<(32-n)))>>>0:((h>>>(n-32))|(l<<(64-n)))>>>0;
+  const sH=(h,l,n)=>h>>>n,sL=(h,l,n)=>((l>>>n)|(h<<(32-n)))>>>0;
+  for(let o=0;o<b.length;o+=128){
+    for(let i=0;i<32;i++)W[i]=(b[o+4*i]<<24|b[o+4*i+1]<<16|b[o+4*i+2]<<8|b[o+4*i+3])>>>0;
+    for(let i=16;i<80;i++){
+      const xh=W[2*(i-15)],xl=W[2*(i-15)+1],yh=W[2*(i-2)],yl=W[2*(i-2)+1];
+      const s0h=rH(xh,xl,1)^rH(xh,xl,8)^sH(xh,xl,7),s0l=rL(xh,xl,1)^rL(xh,xl,8)^sL(xh,xl,7);
+      const s1h=rH(yh,yl,19)^rH(yh,yl,61)^sH(yh,yl,6),s1l=rL(yh,yl,19)^rL(yh,yl,61)^sL(yh,yl,6);
+      const lo=W[2*(i-16)+1]+(s0l>>>0)+W[2*(i-7)+1]+(s1l>>>0);
+      W[2*i+1]=lo>>>0;W[2*i]=(W[2*(i-16)]+(s0h>>>0)+W[2*(i-7)]+(s1h>>>0)+Math.floor(lo/4294967296))>>>0;}
+    let ah=H[0],al=H[1],bh=H[2],bl=H[3],ch=H[4],cl=H[5],dh=H[6],dl=H[7],eh=H[8],el=H[9],fh=H[10],fl=H[11],gh=H[12],gl=H[13],hh=H[14],hl=H[15];
+    for(let i=0;i<80;i++){
+      const S1h=rH(eh,el,14)^rH(eh,el,18)^rH(eh,el,41),S1l=rL(eh,el,14)^rL(eh,el,18)^rL(eh,el,41);
+      const chh=(eh&fh)^(~eh&gh),chl=(el&fl)^(~el&gl);
+      const t1l=hl+(S1l>>>0)+(chl>>>0)+K[2*i+1]+W[2*i+1];
+      const t1h=(hh+(S1h>>>0)+(chh>>>0)+K[2*i]+W[2*i]+Math.floor(t1l/4294967296))>>>0,t1lo=t1l>>>0;
+      const S0h=rH(ah,al,28)^rH(ah,al,34)^rH(ah,al,39),S0l=rL(ah,al,28)^rL(ah,al,34)^rL(ah,al,39);
+      const mjh=(ah&bh)^(ah&ch)^(bh&ch),mjl=(al&bl)^(al&cl)^(bl&cl);
+      const t2l=(S0l>>>0)+(mjl>>>0),t2h=((S0h>>>0)+(mjh>>>0)+Math.floor(t2l/4294967296))>>>0,t2lo=t2l>>>0;
+      hh=gh;hl=gl;gh=fh;gl=fl;fh=eh;fl=el;
+      const elo=dl+t1lo;el=elo>>>0;eh=(dh+t1h+Math.floor(elo/4294967296))>>>0;
+      dh=ch;dl=cl;ch=bh;cl=bl;bh=ah;bl=al;
+      const alo=t1lo+t2lo;al=alo>>>0;ah=(t1h+t2h+Math.floor(alo/4294967296))>>>0;}
+    const v=[ah,al,bh,bl,ch,cl,dh,dl,eh,el,fh,fl,gh,gl,hh,hl];
+    for(let i=0;i<16;i+=2){const lo=H[i+1]+v[i+1];H[i+1]=lo>>>0;H[i]=(H[i]+v[i]+Math.floor(lo/4294967296))>>>0;}}
+  const n=is384?48:64,r=new Uint8Array(n);for(let i=0;i<n/4;i++){r[4*i]=H[i]>>>24;r[4*i+1]=H[i]>>>16;r[4*i+2]=H[i]>>>8;r[4*i+3]=H[i];}return r;
+}
+// AES（表引き方式）
+let AES_T=null;
+function aesTables(){
+  if(AES_T)return AES_T;
+  const S=new Uint8Array(256),Si=new Uint8Array(256),xt=a=>((a<<1)^(a&0x80?0x1b:0))&255;
+  const rl=(x,s)=>((x<<s)|(x>>>(8-s)))&255;let p=1,q=1;
+  do{p=p^xt(p);q^=q<<1;q^=q<<2;q^=q<<4;q&=255;if(q&0x80)q^=0x09;S[p]=(q^rl(q,1)^rl(q,2)^rl(q,3)^rl(q,4)^0x63)&255;}while(p!==1);
+  S[0]=0x63;for(let i=0;i<256;i++)Si[S[i]]=i;
+  const mul=(a,b)=>{let r=0;while(b){if(b&1)r^=a;a=xt(a);b>>=1;}return r;};
+  const T=[0,1,2,3].map(()=>new Uint32Array(256)),D=[0,1,2,3].map(()=>new Uint32Array(256));
+  for(let i=0;i<256;i++){const s=S[i],si=Si[i];
+    let t=((mul(s,2)<<24)|(s<<16)|(s<<8)|mul(s,3))>>>0,d=((mul(si,14)<<24)|(mul(si,9)<<16)|(mul(si,13)<<8)|mul(si,11))>>>0;
+    for(let k=0;k<4;k++){T[k][i]=t;D[k][i]=d;t=((t>>>8)|(t<<24))>>>0;d=((d>>>8)|(d<<24))>>>0;}}
+  return AES_T={S,Si,T,D};
+}
+function aesKeys(key){
+  const{S,D}=aesTables();const Nk=key.length/4,Nr=Nk+6,n=4*(Nr+1),w=new Uint32Array(n);
+  for(let i=0;i<Nk;i++)w[i]=(key[4*i]<<24|key[4*i+1]<<16|key[4*i+2]<<8|key[4*i+3])>>>0;
+  let rc=1;
+  for(let i=Nk;i<n;i++){let t=w[i-1];
+    if(i%Nk===0){t=((S[(t>>>16)&255]<<24)|(S[(t>>>8)&255]<<16)|(S[t&255]<<8)|S[t>>>24])^(rc<<24);rc=((rc<<1)^(rc&0x80?0x1b:0))&255;}
+    else if(Nk>6&&i%Nk===4)t=(S[t>>>24]<<24)|(S[(t>>>16)&255]<<16)|(S[(t>>>8)&255]<<8)|S[t&255];
+    w[i]=(w[i-Nk]^t)>>>0;}
+  const dk=new Uint32Array(n);
+  for(let r=0;r<=Nr;r++)for(let j=0;j<4;j++){const x=w[4*(Nr-r)+j];
+    dk[4*r+j]=(r===0||r===Nr)?x:(D[0][S[x>>>24]]^D[1][S[(x>>>16)&255]]^D[2][S[(x>>>8)&255]]^D[3][S[x&255]])>>>0;}
+  return{Nr,ek:w,dk};
+}
+// CBC。data は16の倍数の長さ。encrypt=true で暗号化
+function aesCbc(key,iv,data,encrypt){
+  const{S,Si,T,D}=aesTables();const{Nr,ek,dk}=aesKeys(key);const out=new Uint8Array(data.length);
+  const rd=(a,o)=>(a[o]<<24|a[o+1]<<16|a[o+2]<<8|a[o+3])>>>0;
+  const wr=(a,o,v)=>{a[o]=v>>>24;a[o+1]=v>>>16;a[o+2]=v>>>8;a[o+3]=v;};
+  let p0=rd(iv,0),p1=rd(iv,4),p2=rd(iv,8),p3=rd(iv,12);
+  const[T0,T1,T2,T3]=encrypt?T:D,K=encrypt?ek:dk,SB=encrypt?S:Si;
+  for(let o=0;o+16<=data.length;o+=16){
+    let c0=rd(data,o),c1=rd(data,o+4),c2=rd(data,o+8),c3=rd(data,o+12);
+    let s0,s1,s2,s3;
+    if(encrypt){s0=c0^p0^K[0];s1=c1^p1^K[1];s2=c2^p2^K[2];s3=c3^p3^K[3];}
+    else{s0=c0^K[0];s1=c1^K[1];s2=c2^K[2];s3=c3^K[3];}
+    let k=4;
+    for(let r=1;r<Nr;r++){let t0,t1,t2,t3;
+      if(encrypt){
+        t0=T0[s0>>>24]^T1[(s1>>>16)&255]^T2[(s2>>>8)&255]^T3[s3&255]^K[k];
+        t1=T0[s1>>>24]^T1[(s2>>>16)&255]^T2[(s3>>>8)&255]^T3[s0&255]^K[k+1];
+        t2=T0[s2>>>24]^T1[(s3>>>16)&255]^T2[(s0>>>8)&255]^T3[s1&255]^K[k+2];
+        t3=T0[s3>>>24]^T1[(s0>>>16)&255]^T2[(s1>>>8)&255]^T3[s2&255]^K[k+3];
+      }else{
+        t0=T0[s0>>>24]^T1[(s3>>>16)&255]^T2[(s2>>>8)&255]^T3[s1&255]^K[k];
+        t1=T0[s1>>>24]^T1[(s0>>>16)&255]^T2[(s3>>>8)&255]^T3[s2&255]^K[k+1];
+        t2=T0[s2>>>24]^T1[(s1>>>16)&255]^T2[(s0>>>8)&255]^T3[s3&255]^K[k+2];
+        t3=T0[s3>>>24]^T1[(s2>>>16)&255]^T2[(s1>>>8)&255]^T3[s0&255]^K[k+3];}
+      s0=t0>>>0;s1=t1>>>0;s2=t2>>>0;s3=t3>>>0;k+=4;}
+    let r0,r1,r2,r3;
+    if(encrypt){
+      r0=(SB[s0>>>24]<<24|SB[(s1>>>16)&255]<<16|SB[(s2>>>8)&255]<<8|SB[s3&255])^K[k];
+      r1=(SB[s1>>>24]<<24|SB[(s2>>>16)&255]<<16|SB[(s3>>>8)&255]<<8|SB[s0&255])^K[k+1];
+      r2=(SB[s2>>>24]<<24|SB[(s3>>>16)&255]<<16|SB[(s0>>>8)&255]<<8|SB[s1&255])^K[k+2];
+      r3=(SB[s3>>>24]<<24|SB[(s0>>>16)&255]<<16|SB[(s1>>>8)&255]<<8|SB[s2&255])^K[k+3];
+      p0=r0>>>0;p1=r1>>>0;p2=r2>>>0;p3=r3>>>0;
+    }else{
+      r0=(SB[s0>>>24]<<24|SB[(s3>>>16)&255]<<16|SB[(s2>>>8)&255]<<8|SB[s1&255])^K[k]^p0;
+      r1=(SB[s1>>>24]<<24|SB[(s0>>>16)&255]<<16|SB[(s3>>>8)&255]<<8|SB[s2&255])^K[k+1]^p1;
+      r2=(SB[s2>>>24]<<24|SB[(s1>>>16)&255]<<16|SB[(s0>>>8)&255]<<8|SB[s3&255])^K[k+2]^p2;
+      r3=(SB[s3>>>24]<<24|SB[(s2>>>16)&255]<<16|SB[(s1>>>8)&255]<<8|SB[s0&255])^K[k+3]^p3;
+      p0=c0;p1=c1;p2=c2;p3=c3;}
+    wr(out,o,r0);wr(out,o+4,r1);wr(out,o+8,r2);wr(out,o+12,r3);}
+  return out;
+}
+// PDF の AES：先頭16バイトが初期ベクトル、末尾は PKCS#5 の詰め物
+function aesDecryptPdf(key,b){
+  if(b.length<32)return new Uint8Array(0);
+  const body=b.subarray(16,16+Math.floor((b.length-16)/16)*16);const d=aesCbc(key,b.subarray(0,16),body,false);
+  const pad=d[d.length-1];if(pad>=1&&pad<=16&&pad<=d.length){let ok=true;for(let i=d.length-pad;i<d.length;i++)if(d[i]!==pad){ok=false;break;}if(ok)return d.subarray(0,d.length-pad);}
+  return d;
+}
+function aesEncryptPdf(key,b){
+  const pad=16-(b.length%16),d=new Uint8Array(b.length+pad);d.set(b);d.fill(pad,b.length);
+  const iv=new Uint8Array(16);crypto.getRandomValues(iv);return concatBytes(iv,aesCbc(key,iv,d,true));
+}
+const PW_PAD=Uint8Array.from([0x28,0xBF,0x4E,0x5E,0x4E,0x75,0x8A,0x41,0x64,0x00,0x4E,0x56,0xFF,0xFA,0x01,0x08,0x2E,0x2E,0x00,0xB6,0xD0,0x68,0x3E,0x80,0x2F,0x0C,0xA9,0xFE,0x64,0x53,0x69,0x7A]);
+function utf8(s){return new TextEncoder().encode(s);}
+class PdfCrypt{
+  constructor(doc,enc,id0){
+    const R=v=>doc.resolve(v);
+    const flt=R(enc.get('Filter'));
+    if(!(flt instanceof PName)||flt.n!=='Standard')throw new UserError('証明書（公開鍵）や独自の方式で保護されたPDFには対応していません。保護を解除したPDFでお試しください。');
+    this.V=R(enc.get('V'))|0;this.R=R(enc.get('R'))|0;
+    if(![1,2,4,5].includes(this.V)||this.R<2||this.R>6)throw new UserError('このPDFの暗号化方式（V'+this.V+'・R'+this.R+'）には対応していません。保護を解除したPDFでお試しください。');
+    const bytes=v=>{v=R(v);return v instanceof PStr?v.b:new Uint8Array(0);};
+    this.O=bytes(enc.get('O'));this.U=bytes(enc.get('U'));this.OE=bytes(enc.get('OE'));this.UE=bytes(enc.get('UE'));
+    this.P=R(enc.get('P'))|0;this.id0=id0||new Uint8Array(0);
+    const em=R(enc.get('EncryptMetadata'));this.encMeta=em!==false;
+    this.n=this.V===1?5:this.R>=5?32:Math.max(5,Math.min(16,((R(enc.get('Length'))|0)||40)>>3));
+    this.cf=new Map();
+    if(this.V>=4){
+      const cf=R(enc.get('CF'));
+      const method=name=>{if(name==='Identity')return 'none';const d=cf instanceof PDict?R(cf.get(name)):null;const m=d instanceof PDict?R(d.get('CFM')):null;
+        const k=m instanceof PName?m.n:'None';
+        if(k==='V2')return 'rc4';if(k==='AESV2')return 'aes128';if(k==='AESV3')return 'aes256';if(k==='None')return 'none';
+        throw new UserError('このPDFの暗号化方式（'+k+'）には対応していません。保護を解除したPDFでお試しください。');};
+      this.method=method;
+      const nm=v=>{v=R(v);return v instanceof PName?v.n:'Identity';};
+      this.stm=method(nm(enc.get('StmF')));this.str=method(nm(enc.get('StrF')));
+      if(this.R===4&&(this.stm==='rc4'||this.str==='rc4')&&!enc.get('Length'))this.n=16;
+      if(this.R===4&&(this.stm==='aes128'||this.str==='aes128'))this.n=16;
+    }else{this.method=()=>'rc4';this.stm='rc4';this.str='rc4';}
+    // 書き出し用：暗号化辞書を参照のない形で写す
+    const deep=(v,d)=>{v=R(v);if(d>16)return null;if(Array.isArray(v))return v.map(x=>deep(x,d+1));
+      if(v instanceof PDict){const m=new Map();for(const [k,x] of v.m)m.set(k,deep(x,d+1));return new PDict(m);}return v;};
+    this.encDict=deep(enc,0);
+    this.key=null;
+  }
+  pwBytes(pw){
+    if(this.R>=5){let b=utf8((pw||'').normalize('NFKC'));return b.length>127?b.subarray(0,127):b;}
+    const s=pw||'',b=new Uint8Array(Math.min(32,s.length));for(let i=0;i<b.length;i++)b[i]=s.charCodeAt(i)&255;return b;
+  }
+  // 試すパスワードの表現（R4以前で文字コード256以上を含むときは UTF-8 も試す）
+  candidates(pw){const a=[this.pwBytes(pw)];if(this.R<5&&/[^\x00-\xff]/.test(pw||'')){const u=utf8(pw);a.push(u.length>32?u.subarray(0,32):u);}return a;}
+  padded(pb){const r=new Uint8Array(32);r.set(pb.subarray(0,32));r.set(PW_PAD.subarray(0,32-Math.min(32,pb.length)),Math.min(32,pb.length));return r;}
+  keyR4(padded){
+    const p=this.P>>>0,pb=Uint8Array.from([p&255,(p>>>8)&255,(p>>>16)&255,(p>>>24)&255]);
+    let h=md5(concatBytes(padded,this.O.subarray(0,32),pb,this.id0,(this.R>=4&&!this.encMeta)?Uint8Array.from([255,255,255,255]):new Uint8Array(0)));
+    if(this.R>=3)for(let i=0;i<50;i++)h=md5(h.subarray(0,this.n));
+    return h.slice(0,this.n);
+  }
+  userOK(key){
+    if(this.R===2){const u=rc4(key,PW_PAD);return sameBytes(u,this.U.subarray(0,32));}
+    let x=rc4(key,md5(concatBytes(PW_PAD,this.id0)));
+    for(let i=1;i<=19;i++){const k=key.map(b=>b^i);x=rc4(k,x);}
+    return sameBytes(x,this.U.subarray(0,16));
+  }
+  hash6(pw,salt,ud){
+    let K=sha256(concatBytes(pw,salt,ud));if(this.R===5)return K;
+    let i=0,E=null;
+    while(i<64||E[E.length-1]>i-32){
+      const blk=concatBytes(pw,K,ud),K1=new Uint8Array(blk.length*64);for(let j=0;j<64;j++)K1.set(blk,j*blk.length);
+      E=aesCbc(K.subarray(0,16),K.subarray(16,32),K1,true);
+      let s=0;for(let j=0;j<16;j++)s+=E[j];
+      const m=s%3;K=m===0?sha256(E):m===1?sha512(E,true):sha512(E,false);i++;}
+    return K.subarray(0,32);
+  }
+  // パスワードを試す。合えば鍵を決めて true
+  tryPassword(pw){
+    for(const pb of this.candidates(pw)){
+      if(this.R>=5){
+        const U=this.U,O=this.O;if(U.length<48||O.length<48)continue;
+        if(sameBytes(this.hash6(pb,O.subarray(32,40),U.subarray(0,48)),O.subarray(0,32))){
+          this.key=aesCbc(this.hash6(pb,O.subarray(40,48),U.subarray(0,48)),new Uint8Array(16),this.OE.subarray(0,32),false);return true;}
+        if(sameBytes(this.hash6(pb,U.subarray(32,40),new Uint8Array(0)),U.subarray(0,32))){
+          this.key=aesCbc(this.hash6(pb,U.subarray(40,48),new Uint8Array(0)),new Uint8Array(16),this.UE.subarray(0,32),false);return true;}
+        continue;}
+      let k=this.keyR4(this.padded(pb));if(this.userOK(k)){this.key=k;return true;}
+      // 所有者パスワードとして試す
+      let h=md5(this.padded(pb));if(this.R>=3)for(let i=0;i<50;i++)h=md5(h);
+      const ok=h.subarray(0,this.n);let x=this.O.subarray(0,32);
+      if(this.R===2)x=rc4(ok,x);else for(let i=19;i>=0;i--)x=rc4(ok.map(b=>b^i),x);
+      k=this.keyR4(x);if(this.userOK(k)){this.key=k;return true;}
+    }
+    return false;
+  }
+  objKey(num,gen,m){
+    if(m==='aes256')return this.key;
+    const k=concatBytes(this.key,Uint8Array.from([num&255,(num>>8)&255,(num>>16)&255,gen&255,(gen>>8)&255]),m==='aes128'?Uint8Array.from([0x73,0x41,0x6C,0x54]):new Uint8Array(0));
+    return md5(k).subarray(0,Math.min(this.n+5,16));
+  }
+  run(m,num,gen,b,enc){
+    if(m==='none')return b;const k=this.objKey(num,gen,m);
+    if(m==='rc4')return rc4(k,b);
+    return enc?aesEncryptPdf(k,b):aesDecryptPdf(k,b);
+  }
+  isMeta(d){const t=d.get('Type');return t instanceof PName&&t.n==='Metadata';}
+  // 読み込んだ直後のオブジェクトを復号する（その場で書き換える）
+  decryptObj(v,num,gen){
+    const walk=(x,dep)=>{
+      if(dep>64)return x;
+      if(x instanceof PStr)return new PStr(this.run(this.str,num,gen,x.b,false));
+      if(Array.isArray(x)){for(let i=0;i<x.length;i++)x[i]=walk(x[i],dep+1);return x;}
+      if(x instanceof PDict){for(const [k,y] of x.m)if(y instanceof PStr||Array.isArray(y)||y instanceof PDict)x.m.set(k,walk(y,dep+1));return x;}
+      return x;};
+    if(v instanceof PStream){
+      const d=v.dict,t=d.get('Type');if(t instanceof PName&&t.n==='XRef')return v;
+      walk(d,0);
+      let m=this.stm;
+      // ストリーム個別の暗号フィルタ（/Crypt）
+      let fl=d.get('Filter'),dp=d.get('DecodeParms');
+      const fa=Array.isArray(fl)?fl:fl!=null?[fl]:[],da=Array.isArray(dp)?dp:dp!=null?[dp]:[];
+      if(fa.length&&fa[0] instanceof PName&&fa[0].n==='Crypt'){
+        const p=da[0] instanceof PDict?da[0]:null;const nm=p&&p.get('Name') instanceof PName?p.get('Name').n:'Identity';
+        m=this.method(nm);fa.shift();da.shift();
+        if(fa.length)d.set('Filter',fa.length===1?fa[0]:fa);else d.del('Filter');
+        if(da.length&&da.some(x=>x!=null))d.set('DecodeParms',da.length===1?da[0]:da);else d.del('DecodeParms');}
+      else if(!this.encMeta&&this.isMeta(d))m='none';
+      return new PStream(d,this.run(m,num,gen,v.data,false));}
+    return walk(v,0);
+  }
+  encStr(num,b){return this.run(this.str,num,0,b,true);}
+  encStream(num,dict,data){if(!this.encMeta&&this.isMeta(dict))return data;return this.run(this.stm,num,0,data,true);}
+  // AES は1ストリームあたり最大32バイト増える
+  get overhead(){return this.stm==='aes128'||this.stm==='aes256'?32:0;}
+}
+
+/* =====================================================================
    4. 文書の読み込み
    ===================================================================== */
 class PdfDoc{
   constructor(b){
     this.b=b;this.xref=new Map();this.cache=new Map();this.stmCache=new Map();this.loading=new Set();
-    this.trailer=null;this.repaired=false;this.scanned=null;
+    this.trailer=null;this.repaired=false;this.scanned=null;this.crypt=null;this.lock=null;this.encNum=-1;
     try{this.readChain();}catch(e){this.xref=new Map();this.trailer=null;}
-    if(!this.trailerOK()){this.reconstruct();}
-    if(this.trailer&&this.trailer.get('Encrypt'))throw new UserError('パスワードや暗号化で保護されたPDFには対応していません。保護を解除したPDFでお試しください。');
+    // 暗号化されたPDFは、鍵を開けるまで中身の構造を確かめられない
+    if(!this.trailer||(!this.trailer.get('Encrypt')&&!this.trailerOK()))this.reconstruct();
+    const enc=this.trailer&&this.trailer.get('Encrypt');
+    if(!enc&&!this.trailerOK())throw new UserError('PDFの構造を読み取れませんでした。ファイルが壊れている可能性があります。');
+    if(enc){
+      if(enc instanceof PRef)this.encNum=enc.num;
+      const ed=this.resolve(enc);if(!(ed instanceof PDict))throw new UserError('PDFの暗号化の情報を読み取れませんでした。ファイルが壊れている可能性があります。');
+      const id=this.resolve(this.trailer.get('ID'));
+      this.lock=new PdfCrypt(this,ed,Array.isArray(id)&&id[0] instanceof PStr?id[0].b:null);}
+  }
+  // パスワード付きPDFの鍵を開ける。合えば以後の読み込みで復号する
+  unlock(pw){
+    if(!this.lock)return true;
+    if(!this.lock.tryPassword(pw))return false;
+    this.crypt=this.lock;this.cache=new Map();this.stmCache=new Map();
     if(!this.trailerOK())throw new UserError('PDFの構造を読み取れませんでした。ファイルが壊れている可能性があります。');
+    return true;
   }
   trailerOK(){try{if(!this.trailer)return false;const r=this.resolve(this.trailer.get('Root'));return r instanceof PDict&&this.resolve(r.get('Pages')) instanceof PDict;}catch(e){return false;}}
   resolve(v){let n=0;while(v instanceof PRef&&n++<32)v=this.get(v.num);return v;}
@@ -519,6 +846,7 @@ class PdfDoc{
         val=new PStream(val,b.subarray(s,end));
       }}
     if(val instanceof PKeyword)val=null;
+    if(this.crypt&&val&&num!==this.encNum)val=this.crypt.decryptObj(val,num,gen);
     return{num,gen,val};
   }
   fromStm(stm,idx,num){
@@ -643,7 +971,7 @@ function serVal(v,ctx){
   if(typeof v==='boolean')return v?'true':'false';
   if(v instanceof PName)return '/'+escName(v.n);
   if(v instanceof PRef){const n=ctx.mapRef(v);return n?n+' 0 R':'null';}
-  if(v instanceof PStr)return litStr(v.b);
+  if(v instanceof PStr)return ctx.encStr?hexStr(ctx.encStr(v.b)):litStr(v.b);
   if(Array.isArray(v)){let s='[';for(let i=0;i<v.length;i++){if(i)s+=' ';s+=serVal(v[i],ctx);}return s+']';}
   if(v instanceof PDict){let s='<<';for(const [k,x] of v.m){if(x===undefined||x===null)continue;if(ctx.drop&&ctx.drop.has(k))continue;s+='/'+escName(k)+' '+serVal(x,ctx)+' ';}return s+'>>';}
   return 'null';
@@ -676,7 +1004,7 @@ function planObjects(doc,plan){
 }
 function writeN(a,o,v,w){for(let i=w-1;i>=0;i--){a[o+i]=v%256;v=Math.floor(v/256);}}
 async function writePdf(doc,plan,check){
-  const P=planObjects(doc,plan);const ctx={mapRef:P.mapRef,drop:plan.drop};
+  const P=planObjects(doc,plan);const ctx={mapRef:P.mapRef,drop:plan.drop};const cr=plan.crypt||null;
   const chunks=[];let pos=0;const push=u=>{chunks.push(u);pos+=u.length;};
   push(strBytes('%PDF-'+plan.version+'\n%\xE2\xE3\xCF\xD3\n'));
   const xref=[];const objs=[];
@@ -693,9 +1021,10 @@ async function writePdf(doc,plan,check){
         if(!isMeta){let comp=plan.lossless.get(n);
           if(comp===undefined){comp=await deflateBytes(data);if(comp&&comp.length>=data.length*0.95)comp=null;plan.lossless.set(n,comp);}
           if(comp){dict.set('Filter',N('FlateDecode'));dict.del('DecodeParms');data=comp;}}}
+      if(cr)data=cr.encStream(nn,dict,data);
       dict.set('Length',data.length);
       xref[nn]={t:1,off:pos};
-      push(strBytes(nn+' 0 obj\n'+serVal(dict,ctx)+'\nstream\n'));push(data);push(strBytes('\nendstream\nendobj\n'));
+      push(strBytes(nn+' 0 obj\n'+serVal(dict,cr?{mapRef:ctx.mapRef,drop:ctx.drop,encStr:b=>cr.encStr(nn,b)}:ctx)+'\nstream\n'));push(data);push(strBytes('\nendstream\nendobj\n'));
     }else objs.push([nn,serVal(v,ctx)]);
   }
   let next=P.count,raw=0,comp=0;
@@ -703,7 +1032,8 @@ async function writePdf(doc,plan,check){
     const g=objs.slice(i,i+150),sn=++next;let head='',body='',off=0;
     for(const [nn,s] of g){head+=nn+' '+off+' ';body+=s+'\n';off+=s.length+1;}
     head+='\n';const r=strBytes(head+body);raw+=r.length;
-    const c=await deflateBytes(r);const use=c&&c.length<r.length;const d=use?c:r;comp+=d.length;
+    const c=await deflateBytes(r);const use=c&&c.length<r.length;let d=use?c:r;comp+=d.length;
+    if(cr)d=cr.encStream(sn,new PDict(),d);
     g.forEach(([nn],j)=>{xref[nn]={t:2,stm:sn,idx:j};});
     xref[sn]={t:1,off:pos};
     push(strBytes(sn+' 0 obj\n<</Type/ObjStm/N '+g.length+'/First '+head.length+'/Length '+d.length+(use?'/Filter/FlateDecode':'')+'>>\nstream\n'));push(d);push(strBytes('\nendstream\nendobj\n'));
@@ -718,7 +1048,7 @@ async function writePdf(doc,plan,check){
   const xc=await deflateBytes(xd);const xu=xc&&xc.length<xd.length;const xdata=xu?xc:xd;
   const infoNum=plan.infoRef?(P.map.get(plan.infoRef.num)||0):0;
   const xoff=pos;
-  push(strBytes(xn+' 0 obj\n<</Type/XRef/Size '+size+'/W[1 '+w1+' 2]/Root 1 0 R'+(infoNum?'/Info '+infoNum+' 0 R':'')+'/ID['+hexStr(plan.id[0])+hexStr(plan.id[1])+']/Length '+xdata.length+(xu?'/Filter/FlateDecode':'')+'>>\nstream\n'));
+  push(strBytes(xn+' 0 obj\n<</Type/XRef/Size '+size+'/W[1 '+w1+' 2]/Root 1 0 R'+(infoNum?'/Info '+infoNum+' 0 R':'')+'/ID['+hexStr(plan.id[0])+hexStr(plan.id[1])+']'+(cr?'/Encrypt '+serVal(cr.encDict,{mapRef:()=>0,drop:null}):'')+'/Length '+xdata.length+(xu?'/Filter/FlateDecode':'')+'>>\nstream\n'));
   push(xdata);push(strBytes('\nendstream\nendobj\nstartxref\n'+xoff+'\n%%EOF\n'));
   return{blob:new Blob(chunks,{type:'application/pdf'}),size:pos,raw,comp,objects:P.order.length};
 }
@@ -1149,7 +1479,7 @@ function makePlan(pageIdx,split,repl,noRoot){
     if(split)d.del('B');
     pageDicts.set(pg.num,d);pageNums.push(pg.num);}
   return{rootDict,infoRef,pageNums,pageDicts,allPages:S.allPages,tree:S.tree,repl:repl||new Map(),
-    drop:S.opt.removeEdit?new Set(['PieceInfo']):new Set(),lossless:S.lossless,id:S.id,version:S.version};
+    drop:S.opt.removeEdit?new Set(['PieceInfo']):new Set(),lossless:S.lossless,id:S.id,version:S.version,crypt:doc.crypt};
 }
 function chosen(img,lv){
   if(lv<0||img.protect||!img.eligible)return null;
@@ -1190,9 +1520,9 @@ async function runSingle(target,prog){
   return{reached,level:lv,res};
 }
 function objCost(n,repl){
-  const r=repl.get(n);if(r)return r.data.length+260;
+  const r=repl.get(n);if(r)return r.data.length+260+(S.doc.crypt?S.doc.crypt.overhead:0);
   const v=S.doc.get(n);
-  if(v instanceof PStream){const c=S.lossless.get(n);return (c?c.length:v.data.length)+120;}
+  if(v instanceof PStream){const c=S.lossless.get(n);return (c?c.length:v.data.length)+120+(S.doc.crypt?S.doc.crypt.overhead:0);}
   let L=S.objLen.get(n);
   if(L===undefined){L=serVal(v,{mapRef:()=>99999,drop:null}).length;S.objLen.set(n,L);}
   return L*S.ratio*1.15+12;
@@ -1333,13 +1663,22 @@ async function openFile(file){
     if(!m)throw new UserError('PDFファイルではないようです（先頭に「%PDF-」が見つかりません）。');
     setProg(pb,.02,'構造を調べています…');await tick();
     const doc=new PdfDoc(buf);
+    if(doc.lock&&!doc.unlock('')){
+      let msg='';
+      for(;;){
+        const pw=await askPassword(file.name,msg);
+        if(pw===null)throw new UserError('パスワードの入力をやめたため、読み込みを中止しました。');
+        setProg(pb,.02,'パスワードを確かめています…');await tick();
+        if(doc.unlock(pw))break;
+        msg='パスワードが違います。もう一度入力してください。';}
+    }
     const{pages,tree}=collectPages(doc);
     if(!pages.length)throw new UserError('ページが見つかりませんでした。');
     let ver=parseFloat(m[1]);const root=doc.resolve(doc.trailer.get('Root'));const cv=doc.resolve(root.get('Version'));
     if(cv instanceof PName)ver=Math.max(ver,parseFloat(cv.n)||0);
     const idA=doc.resolve(doc.trailer.get('ID'));
     let id;if(Array.isArray(idA)&&idA.length===2&&idA[0] instanceof PStr&&idA[1] instanceof PStr)id=[idA[0].b,idA[1].b];
-    else{const r=new Uint8Array(16);crypto.getRandomValues(r);id=[r,r];}
+    else{const r=new Uint8Array(16);crypto.getRandomValues(r);id=[doc.crypt?doc.crypt.id0:r,r];}
     Object.assign(S,{file,doc,pages,tree,allPages:new Set(pages.map(p=>p.num)),version:Math.max(1.5,ver).toFixed(1),id,origSize:buf.length,
       enc:new Map(),lossless:new Map(),objLen:new Map(),images:[],last:null,lastLevel:null});
     S.opt.cap=+$('cap').value;S.opt.removeMeta=$('optMeta').checked;S.opt.removeEdit=$('optEdit').checked;
@@ -1415,6 +1754,7 @@ function renderDiag(){
   $('dPredict').innerHTML='この方式で小さくできるのは、おおよそ <b>'+fmtSize(mn)+'</b> まで（元の '+Math.max(1,Math.round(mn/S.origSize*100))+'%）です。'+
     (mn*10>S.origSize?'<br>元の1/10（'+fmtSize(S.origSize/10)+'）までは届かない見込みです。':'');
   const notes=[];
+  if(S.doc.crypt)notes.push('パスワードや暗号化で保護されたPDFです。作成するPDFにも、元と同じ保護（パスワード・暗号化の方式・印刷や編集の制限）を掛けます。');
   if(S.doc.repaired)notes.push('ファイルの構造が一部壊れていたため、修復して読み込みました。仕上がりを確認してください。');
   const nf=ne.filter(i=>!/小さい画像/.test(i.reason));
   if(nf.length)notes.push('圧縮の対象外として元のまま残す画像が '+nf.length+'点あります（理由は画像の一覧を参照）。');
@@ -1549,6 +1889,23 @@ async function openCompare(img,no){
     blobB=blobB||blobA;const ub=URL.createObjectURL(blobB);cmpUrls.push(ub);$('cmpB').src=ub;
   }catch(e){$('cmpACap').textContent='元の画像を表示できませんでした';}
 }
+/* パスワードの入力 */
+function askPassword(name,msg){
+  return new Promise(res=>{
+    const dlg=$('pwDlg'),inp=$('pwIn');
+    $('pwFile').textContent='「'+name+'」は、パスワードで保護されています。';
+    $('pwMsg').textContent=msg||'';inp.value='';$('pwShow').checked=false;inp.type='password';
+    const done=v=>{dlg.removeEventListener('cancel',onCancel);$('pwForm').onsubmit=null;$('pwCancel').onclick=null;
+      if(dlg.close)dlg.close();else dlg.removeAttribute('open');res(v);};
+    const onCancel=e=>{e.preventDefault();done(null);};
+    dlg.addEventListener('cancel',onCancel);
+    $('pwForm').onsubmit=e=>{e.preventDefault();done(inp.value);};
+    $('pwCancel').onclick=()=>done(null);
+    if(typeof dlg.showModal==='function')dlg.showModal();else dlg.setAttribute('open','');
+    inp.focus();
+  });
+}
+$('pwShow').onchange=e=>{$('pwIn').type=e.target.checked?'text':'password';};
 $('cmpClose').onclick=()=>{const d=$('cmp');if(d.close)d.close();else d.removeAttribute('open');};
 $('cmpActual').onchange=e=>{$('paneA').classList.toggle('actual',e.target.checked);$('paneB').classList.toggle('actual',e.target.checked);};
 // 原寸表示のとき、左右のスクロール位置をそろえる

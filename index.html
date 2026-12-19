@@ -1,0 +1,1563 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDFはかり</title>
+<style>
+:root{
+  --bg:#f6f4ef; --card:#fff; --ink:#23262b; --sub:#5d636b; --line:#ddd8cd;
+  --accent:#23395b; --accent2:#3d5a80; --ok:#2e6b4a; --warn:#9a5b12; --ng:#a33a2f;
+  --img1:#3d5a80; --img2:#b08a4f; --other:#9aa3ad;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:system-ui,-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif;
+  font-size:16px;line-height:1.65}
+header.top{background:var(--accent);color:#fff;padding:20px 16px 18px}
+header.top .in{max-width:880px;margin:0 auto}
+header.top h1{margin:0;font-size:1.6rem;letter-spacing:.08em}
+header.top p{margin:.3em 0 0;font-size:.95rem;opacity:.95}
+header.top .safe{display:inline-block;margin-top:.6em;padding:2px 10px;border:1px solid rgba(255,255,255,.6);border-radius:999px;font-size:.85rem}
+main{max-width:880px;margin:0 auto;padding:12px 12px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:14px 0}
+.card h2{margin:0 0 12px;font-size:1.15rem;display:flex;align-items:center;gap:.5em}
+.num{display:inline-flex;align-items:center;justify-content:center;width:1.7em;height:1.7em;border-radius:50%;background:var(--accent);color:#fff;font-size:.85rem}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:2px dashed var(--accent2);border-radius:10px;padding:28px 12px;text-align:center;cursor:pointer;background:#f9fafc}
+.drop.over{background:#e8eef7}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.dropMain{font-weight:600;color:var(--accent)}
+.dropSub,.hint{font-size:.85rem;color:var(--sub)}
+.hint{margin:.4em 0 0}
+.status{margin-top:10px;font-size:.95rem}
+.status.err{color:var(--ng)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0 0 12px}
+.facts div{background:#f7f7f4;border-radius:8px;padding:8px 10px}
+.facts dt{font-size:.8rem;color:var(--sub)}
+.facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.facts div:first-child{grid-column:1 / -1}
+.bar{display:flex;height:22px;border-radius:6px;overflow:hidden;background:#eee}
+.bar i{display:block;height:100%}
+.legend{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.9rem}
+.legend b{display:inline-block;width:.9em;height:.9em;border-radius:2px;margin-right:.35em;vertical-align:-1px}
+.predict{margin:12px 0 0;padding:10px 12px;background:#eef3f8;border-radius:8px}
+.notes{margin:8px 0 0;padding-left:1.2em;font-size:.9rem;color:var(--warn)}
+fieldset{border:0;padding:0;margin:0 0 12px}
+legend,.field>label:first-child{font-weight:600;font-size:.95rem;margin-bottom:4px;display:block}
+.mode label,.chk{display:flex;gap:.5em;align-items:flex-start;padding:4px 0}
+.mode input,.chk input{margin-top:.35em;flex:none}
+.field{margin:0 0 14px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+input[type=number]{font-size:1.1rem;width:8em;padding:6px 8px;border:1px solid #bbb;border-radius:6px}
+select{font-size:1rem;padding:6px 8px;border:1px solid #bbb;border-radius:6px;background:#fff;max-width:100%}
+button{font:inherit;cursor:pointer}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;border:1px solid var(--accent2);border-radius:999px;overflow:hidden}
+.chip button{border:0;background:#fff;color:var(--accent);padding:4px 10px}
+.chip button.del{padding:4px 8px;color:var(--sub);border-left:1px solid #ccd}
+.chip.on button:first-child{background:var(--accent2);color:#fff}
+.link{border:0;background:none;color:var(--accent2);text-decoration:underline;padding:4px 0}
+.primary{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:12px 22px;font-size:1.05rem;font-weight:600}
+.primary:disabled{opacity:.5;cursor:default}
+.secondary{background:#fff;color:var(--accent);border:1px solid var(--accent2);border-radius:8px;padding:8px 14px}
+.progress{margin-top:12px}
+.pbar{height:10px;background:#e7e7e2;border-radius:5px;overflow:hidden}
+.pbar i{display:block;height:100%;width:0;background:var(--accent2);transition:width .2s}
+.ptext{font-size:.9rem;color:var(--sub);margin-top:4px}
+.result{margin-top:14px}
+.res{border-radius:8px;padding:12px;margin-top:10px}
+.res.ok{background:#edf6f0;border:1px solid #b9dcc6}
+.res.ng{background:#fbf1e6;border:1px solid #e9cfa9}
+.res h3{margin:0 0 6px;font-size:1.05rem}
+.res p{margin:.3em 0}
+.parts{list-style:none;padding:0;margin:8px 0 0}
+.parts li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:8px 0;border-top:1px solid #e3e3dc}
+.imgList{display:flex;flex-direction:column;gap:8px}
+.img{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:8px;border:1px solid #e6e3da;border-radius:8px;align-items:start}
+.img .thumb{width:96px;height:72px;object-fit:contain;background:#f0efe9;border-radius:4px}
+.img .ph{width:96px;height:72px;display:flex;align-items:center;justify-content:center;background:#f0efe9;border-radius:4px;font-size:.75rem;color:var(--sub);text-align:center}
+.img .t{font-weight:600}
+.img .s,.img .r,.img .why{font-size:.88rem}
+.img .r{color:var(--ok)}
+.img .why{color:var(--warn)}
+.img .act{grid-column:1 / -1;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+@media(min-width:640px){.img{grid-template-columns:120px 1fr auto}.img .thumb,.img .ph{width:120px;height:90px}.img .act{grid-column:auto;flex-direction:column;align-items:flex-end}}
+dialog{border:0;border-radius:10px;padding:0;width:min(1100px,96vw);max-height:92vh}
+dialog::backdrop{background:rgba(20,24,30,.6)}
+.cmpHead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+.cmpHead b{flex:1 1 200px}
+.cmpBody{display:grid;grid-template-columns:1fr;gap:8px;padding:8px}
+@media(min-width:720px){.cmpBody{grid-template-columns:1fr 1fr}.pane{height:min(62vh,520px)}}
+.cmpBody figure{margin:0}
+.cmpBody figcaption{font-size:.85rem;color:var(--sub);margin-bottom:4px}
+.pane{height:min(34vh,520px);overflow:auto;background:#222;border-radius:6px;-webkit-overflow-scrolling:touch}
+.pane img{display:block;max-width:100%;max-height:100%;margin:auto}
+.pane.actual img{max-width:none;max-height:none}
+details{margin-top:8px;font-size:.85rem;color:var(--sub)}
+footer{max-width:880px;margin:0 auto;padding:0 16px 30px;font-size:.8rem;color:var(--sub)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <h1>PDFはかり</h1>
+  <p>PDFの中の画像を圧縮して、指定したサイズに収めます。文字は検索・コピーできる状態のまま残ります。</p>
+  <span class="safe">ファイルはこの端末の中だけで処理し、外部には送信しません</span>
+</div></header>
+
+<main>
+<section class="card" id="secLoad">
+  <h2><span class="num">1</span>PDFを選ぶ</h2>
+  <label class="drop" id="drop">
+    <input type="file" id="fileIn" accept="application/pdf,.pdf">
+    <span class="dropMain">ここにPDFをドラッグ、またはタップして選択</span>
+    <span class="dropSub">1つずつ処理します</span>
+  </label>
+  <div class="progress" id="loadProg" hidden><div class="pbar"><i></i></div><div class="ptext"></div></div>
+  <div id="loadStatus" class="status"></div>
+</section>
+
+<section class="card" id="secDiag" hidden>
+  <h2><span class="num">2</span>中身の内訳</h2>
+  <dl class="facts">
+    <div><dt>ファイル名</dt><dd id="dName"></dd></div>
+    <div><dt>元のサイズ</dt><dd id="dSize"></dd></div>
+    <div><dt>ページ数</dt><dd id="dPages"></dd></div>
+    <div><dt>画像の数</dt><dd id="dImgs"></dd></div>
+  </dl>
+  <div class="bar" id="dBar"></div>
+  <ul class="legend" id="dLegend"></ul>
+  <p class="predict" id="dPredict"></p>
+  <ul class="notes" id="dNotes"></ul>
+</section>
+
+<section class="card" id="secSet" hidden>
+  <h2><span class="num">3</span>設定</h2>
+  <fieldset class="mode">
+    <legend>作り方</legend>
+    <label><input type="radio" name="mode" value="single" checked> <span>1つのファイルにまとめる（目標サイズ以下）</span></label>
+    <label><input type="radio" name="mode" value="split"> <span>ページで分割する（1ファイルあたりの上限以下）</span></label>
+  </fieldset>
+  <div class="field">
+    <label for="targetMB" id="targetLabel">目標サイズ</label>
+    <div class="row"><input type="number" id="targetMB" min="0.01" step="0.1" value="10" inputmode="decimal"><span>MB</span></div>
+    <div class="presets" id="presets"></div>
+    <button type="button" class="link" id="addPreset">今の値をプリセットに追加</button>
+    <p class="hint">1MB＝1,000,000バイトで計算します（1MB＝1,048,576バイトで数える場合でも上限を超えない側）。</p>
+    <p class="hint" id="estLine"></p>
+  </div>
+  <fieldset class="field" id="cueField" hidden>
+    <legend>区切りの手がかり（上ほど優先）</legend>
+    <label class="chk"><input type="checkbox" id="cueChapter" checked> <span>しおり（目次）の章の始まり<span class="hint" id="cueChapterN"></span></span></label>
+    <label class="chk"><input type="checkbox" id="cueLabel" checked> <span>ページ番号の区切り（「i, ii…」から「1, 2…」に変わる所など）<span class="hint" id="cueLabelN"></span></span></label>
+    <label class="chk"><input type="checkbox" id="cueSpread" checked> <span>見開き（左右のページを別のファイルに分けない。1ページ目を表紙として数えます）</span></label>
+    <p class="hint">上限に収まる範囲で、最も優先度の高い区切りのうち、いちばん後ろの位置で分けます。手がかりがない範囲はページの区切りで分けます。</p>
+  </fieldset>
+  <div class="field" id="splitQField" hidden>
+    <label for="splitQ">分割するときの画質</label>
+    <select id="splitQ">
+      <option value="-1">元のまま（画像を再圧縮しない）</option>
+      <option value="1">高</option>
+      <option value="4">中</option>
+      <option value="8">低</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="cap">画像の長辺の上限</label>
+    <select id="cap">
+      <option value="0">なし</option>
+      <option value="4000">4000px</option>
+      <option value="3000">3000px</option>
+      <option value="2000">2000px</option>
+      <option value="1500">1500px</option>
+      <option value="1000">1000px</option>
+    </select>
+    <p class="hint">上限より大きい画像は、この長さまで縮小します。変更すると画像を計算し直します。</p>
+  </div>
+  <div class="field">
+    <label class="chk"><input type="checkbox" id="optMeta" checked> <span>文書情報（タイトル・作成者・作成ソフトなど）を削除する</span></label>
+    <label class="chk"><input type="checkbox" id="optEdit" checked> <span>編集用の付属データ（Illustrator等の編集情報、ページのサムネイル）を削除する</span></label>
+    <p class="hint">古い版のデータ（追記保存の履歴）と、使われていないデータは常に取り除きます。</p>
+  </div>
+</section>
+
+<section class="card" id="secImg" hidden>
+  <h2><span class="num">4</span>画像の一覧</h2>
+  <p class="hint">容量の大きい順です。「画質を守る」にチェックした画像は元のまま残します。「予定」は今の設定で作った場合、「結果」は直前に作ったファイルの状態です。</p>
+  <div id="imgList" class="imgList"></div>
+</section>
+
+<section class="card" id="secRun" hidden>
+  <h2><span class="num">5</span>作成</h2>
+  <div class="row">
+    <button type="button" id="runBtn" class="primary">圧縮する</button>
+    <button type="button" id="cancelBtn" class="secondary" hidden>中止</button>
+  </div>
+  <div class="progress" id="runProg" hidden><div class="pbar"><i></i></div><div class="ptext"></div></div>
+  <div id="result" class="result"></div>
+</section>
+</main>
+
+<dialog id="cmp">
+  <div class="cmpHead">
+    <b id="cmpTitle"></b>
+    <label class="chk"><input type="checkbox" id="cmpActual"> <span>原寸で表示</span></label>
+    <button type="button" class="secondary" id="cmpClose">閉じる</button>
+  </div>
+  <div class="cmpBody">
+    <figure><figcaption id="cmpACap">元の画像</figcaption><div class="pane" id="paneA"><img id="cmpA" alt=""></div></figure>
+    <figure><figcaption id="cmpBCap">圧縮後</figcaption><div class="pane" id="paneB"><img id="cmpB" alt=""></div></figure>
+  </div>
+</dialog>
+
+<footer>PDFはかり — 単一HTML・オフラインで動作します。CMYK画像は色空間を変えずに圧縮します（画面の縮小表示・比較の色は目安です）。パスワード付きPDF、JPEG 2000・JBIG2などの画像、ページに直接書き込まれた画像は圧縮の対象外です（元のまま残します）。</footer>
+
+<script>
+"use strict";
+/* =====================================================================
+   1. 基本の型と小道具
+   ===================================================================== */
+class PName{constructor(n){this.n=n;}}
+const NAMES=new Map();
+function N(n){let v=NAMES.get(n);if(!v){v=new PName(n);NAMES.set(n,v);}return v;}
+class PRef{constructor(num,gen){this.num=num;this.gen=gen;}}
+class PStr{constructor(b){this.b=b;}}
+class PDict{
+  constructor(m){this.m=m||new Map();}
+  get(k){return this.m.get(k);}
+  set(k,v){this.m.set(k,v);return this;}
+  has(k){return this.m.has(k);}
+  del(k){this.m.delete(k);}
+  clone(){return new PDict(new Map(this.m));}
+}
+class PStream{constructor(dict,data){this.dict=dict;this.data=data;}}
+class PKeyword{constructor(k){this.k=k;}}
+class UserError extends Error{}
+class CancelError extends Error{}
+const PAGES_REF=new PRef(-1,0);   // 書き出し時に「平らにしたページ一覧」を指す印
+
+function latin1(b,s,e){let r='';for(let i=s;i<e;i+=0x8000)r+=String.fromCharCode.apply(null,b.subarray(i,Math.min(e,i+0x8000)));return r;}
+function strBytes(s){const b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i)&255;return b;}
+function startsWith(b,p,s){if(p<0||p+s.length>b.length)return false;for(let i=0;i<s.length;i++)if(b[p+i]!==s.charCodeAt(i))return false;return true;}
+function indexOfBytes(b,s,from){const c0=s.charCodeAt(0);let i=from||0;for(;;){i=b.indexOf(c0,i);if(i<0)return -1;if(startsWith(b,i,s))return i;i++;}}
+function lastIndexOfBytes(b,s,from,min){const c0=s.charCodeAt(0);let i=from;for(;;){i=b.lastIndexOf(c0,i);if(i<min||i<0)return -1;if(startsWith(b,i,s))return i;i--;}}
+const tick=()=>new Promise(r=>setTimeout(r,0));
+const WS=new Uint8Array(256);[0,9,10,12,13,32].forEach(c=>WS[c]=1);
+const DELIM=new Uint8Array(256);[40,41,60,62,91,93,123,125,47,37].forEach(c=>DELIM[c]=1);
+function hexVal(c){if(c>=48&&c<=57)return c-48;if(c>=65&&c<=70)return c-55;if(c>=97&&c<=102)return c-87;return -1;}
+
+/* =====================================================================
+   2. 展開（Flate・LZW・ASCIIHex・ASCII85・RunLength・予測子）
+   ===================================================================== */
+const LBASE=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+const LEXT=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+const DBASE=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+const DEXT=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+const CLORDER=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+function huffTable(lens,n){
+  let max=0;for(let i=0;i<n;i++)if(lens[i]>max)max=lens[i];
+  if(max===0)return{t:new Int32Array(2).fill(-1),m:1};
+  const cnt=new Uint16Array(16);for(let i=0;i<n;i++)cnt[lens[i]]++;cnt[0]=0;
+  const next=new Uint16Array(16);let code=0;
+  for(let b=1;b<=15;b++){code=(code+cnt[b-1])<<1;next[b]=code;}
+  const size=1<<max,t=new Int32Array(size).fill(-1);
+  for(let s=0;s<n;s++){const l=lens[s];if(!l)continue;let c=next[l]++,r=0;
+    for(let k=0;k<l;k++){r=(r<<1)|(c&1);c>>=1;}
+    for(let j=r;j<size;j+=(1<<l))t[j]=(l<<16)|s;}
+  return{t,m:max};
+}
+let FIXED_L=null,FIXED_D=null;
+// 壊れたデータでも、読めたところまでを返す
+function inflate(data){
+  const len=data.length;let pos=0;
+  if(len>=2&&(data[0]&15)===8&&(((data[0]<<8)|data[1])%31)===0)pos=2;
+  let out=new Uint8Array(Math.max(4096,len*4)),op=0,bb=0,bc=0,over=0;
+  const grow=n=>{if(op+n<=out.length)return;let nl=out.length*2;while(nl<op+n)nl*=2;const o=new Uint8Array(nl);o.set(out.subarray(0,op));out=o;};
+  const need=n=>{while(bc<n){if(pos<len)bb|=data[pos++]<<bc;else over++;bc+=8;}};
+  const getb=n=>{need(n);const v=bb&((1<<n)-1);bb>>>=n;bc-=n;return v;};
+  const dec=h=>{need(h.m);const e=h.t[bb&((1<<h.m)-1)];if(e<0)throw new Error('bad code');const l=e>>>16;bb>>>=l;bc-=l;return e&0xffff;};
+  try{
+    let fin=0;
+    do{
+      if(over>4)break;
+      fin=getb(1);const type=getb(2);
+      if(type===0){
+        const drop=bc&7;bb>>>=drop;bc-=drop;const L=getb(16);getb(16);grow(L);let k=L;
+        while(k>0&&bc>=8){out[op++]=bb&255;bb>>>=8;bc-=8;k--;}
+        if(k>0){const av=Math.min(k,len-pos);out.set(data.subarray(pos,pos+av),op);op+=av;pos+=av;if(av<k)break;}
+      }else if(type===1||type===2){
+        let lt,dt;
+        if(type===1){
+          if(!FIXED_L){const l=new Uint8Array(288);l.fill(8,0,144);l.fill(9,144,256);l.fill(7,256,280);l.fill(8,280,288);FIXED_L=huffTable(l,288);FIXED_D=huffTable(new Uint8Array(30).fill(5),30);}
+          lt=FIXED_L;dt=FIXED_D;
+        }else{
+          const hl=getb(5)+257,hd=getb(5)+1,hc=getb(4)+4;const cl=new Uint8Array(19);
+          for(let i=0;i<hc;i++)cl[CLORDER[i]]=getb(3);
+          const ct=huffTable(cl,19);const lens=new Uint8Array(hl+hd);let i=0;
+          while(i<hl+hd){const s=dec(ct);
+            if(s<16)lens[i++]=s;
+            else if(s===16){if(i===0)throw new Error('bad');const p=lens[i-1];let r=3+getb(2);while(r--)lens[i++]=p;}
+            else if(s===17){let r=3+getb(3);while(r--)lens[i++]=0;}
+            else{let r=11+getb(7);while(r--)lens[i++]=0;}}
+          lt=huffTable(lens.subarray(0,hl),hl);dt=huffTable(lens.subarray(hl),hd);
+        }
+        for(;;){
+          const s=dec(lt);
+          if(s<256){grow(1);out[op++]=s;}
+          else if(s===256)break;
+          else{const li=s-257;if(li>=29)throw new Error('bad len');const L=LBASE[li]+getb(LEXT[li]);
+            const ds=dec(dt);if(ds>=30)throw new Error('bad dist');const D=DBASE[ds]+getb(DEXT[ds]);
+            if(D>op)throw new Error('bad dist');grow(L);let f=op-D;for(let k=0;k<L;k++)out[op++]=out[f++];}
+          if(over>4)throw new Error('eof');
+        }
+      }else throw new Error('bad block');
+    }while(!fin);
+  }catch(e){/* 読めたところまで */}
+  return out.subarray(0,op);
+}
+function lzwDecode(data,early){
+  let out=new Uint8Array(Math.max(4096,data.length*3)),op=0;
+  const put=v=>{if(op>=out.length){const o=new Uint8Array(out.length*2);o.set(out);out=o;}out[op++]=v;};
+  const prefix=new Int32Array(4096),suffix=new Uint8Array(4096),stack=new Uint8Array(4097);
+  for(let i=0;i<256;i++){prefix[i]=-1;suffix[i]=i;}
+  let next=258,cl=9,prev=-1,bb=0,bc=0,pos=0;
+  for(;;){
+    while(bc<cl){if(pos>=data.length)return out.subarray(0,op);bb=((bb<<8)|data[pos++])>>>0;bc+=8;}
+    const code=(bb>>>(bc-cl))&((1<<cl)-1);bc-=cl;bb&=(1<<bc)-1;
+    if(code===256){next=258;cl=9;prev=-1;continue;}
+    if(code===257)break;
+    if(prev===-1){if(code>255)break;put(code);prev=code;continue;}
+    let k=code<next?code:prev,sp=0;
+    while(k>=0&&sp<4096){stack[sp++]=suffix[k];k=k<256?-1:prefix[k];}
+    const first=stack[sp-1];
+    for(let i=sp-1;i>=0;i--)put(stack[i]);
+    if(code>=next)put(first);
+    if(next<4096){prefix[next]=prev;suffix[next]=first;next++;}
+    if(next+early>=(1<<cl)&&cl<12)cl++;
+    prev=code;
+  }
+  return out.subarray(0,op);
+}
+function asciiHex(d){const o=[];let hi=-1;for(let i=0;i<d.length;i++){const c=d[i];if(c===62)break;const h=hexVal(c);if(h<0)continue;if(hi<0)hi=h;else{o.push(hi*16+h);hi=-1;}}if(hi>=0)o.push(hi*16);return Uint8Array.from(o);}
+function ascii85(d){
+  const o=[];let t=[],i=0;
+  if(d[0]===60&&d[1]===126)i=2;
+  for(;i<d.length;i++){const c=d[i];
+    if(c===126)break; if(WS[c])continue;
+    if(c===122&&t.length===0){o.push(0,0,0,0);continue;}
+    if(c<33||c>117)continue;
+    t.push(c-33);
+    if(t.length===5){let v=0;for(const x of t)v=v*85+x;o.push((v>>>24)&255,(v>>>16)&255,(v>>>8)&255,v&255);t=[];}}
+  if(t.length>1){const n=t.length;while(t.length<5)t.push(84);let v=0;for(const x of t)v=v*85+x;const bytes=[(v>>>24)&255,(v>>>16)&255,(v>>>8)&255,v&255];for(let k=0;k<n-1;k++)o.push(bytes[k]);}
+  return Uint8Array.from(o);
+}
+function runLength(d){const o=[];let i=0;while(i<d.length){const l=d[i++];if(l===128)break;if(l<128){for(let k=0;k<=l&&i<d.length;k++)o.push(d[i++]);}else{const v=d[i++];for(let k=0;k<257-l;k++)o.push(v);}}return Uint8Array.from(o);}
+function predictor(doc,data,parms){
+  if(!(parms instanceof PDict))return data;
+  const R=x=>doc.resolve(x);
+  const pr=R(parms.get('Predictor'))||1;if(pr<2)return data;
+  const colors=R(parms.get('Colors'))||1,bpc=R(parms.get('BitsPerComponent'))||8,cols=R(parms.get('Columns'))||1;
+  const bpp=Math.max(1,Math.ceil(colors*bpc/8)),rl=Math.ceil(colors*bpc*cols/8);
+  if(pr===2){
+    if(bpc!==8)throw new UserError('TIFF予測子（8ビット以外）');
+    const o=new Uint8Array(data);for(let r=0;r+rl<=o.length;r+=rl)for(let i=colors;i<rl;i++)o[r+i]=(o[r+i]+o[r+i-colors])&255;return o;
+  }
+  const rows=Math.floor(data.length/(rl+1)),o=new Uint8Array(rows*rl);
+  for(let r=0;r<rows;r++){
+    const ft=data[r*(rl+1)],s=r*(rl+1)+1,d=r*rl,up=d-rl;
+    if(ft===0||ft>4||(r===0&&ft===2)){o.set(data.subarray(s,s+rl),d);if(ft===0||ft>4||r===0)continue;}
+    if(ft===1){for(let i=0;i<rl;i++)o[d+i]=(data[s+i]+(i>=bpp?o[d+i-bpp]:0))&255;}
+    else if(ft===2){for(let i=0;i<rl;i++)o[d+i]=(data[s+i]+o[up+i])&255;}
+    else if(ft===3){for(let i=0;i<rl;i++){const a=i>=bpp?o[d+i-bpp]:0,b=r>0?o[up+i]:0;o[d+i]=(data[s+i]+((a+b)>>1))&255;}}
+    else if(ft===4){for(let i=0;i<rl;i++){const a=i>=bpp?o[d+i-bpp]:0,b=r>0?o[up+i]:0,c=(i>=bpp&&r>0)?o[up+i-bpp]:0;
+      const p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);o[d+i]=(data[s+i]+((pa<=pb&&pa<=pc)?a:(pb<=pc?b:c)))&255;}}
+  }
+  return o;
+}
+const FILTER_ALIAS={AHx:'ASCIIHexDecode',A85:'ASCII85Decode',LZW:'LZWDecode',Fl:'FlateDecode',RL:'RunLengthDecode',CCF:'CCITTFaxDecode',DCT:'DCTDecode'};
+const IMAGE_CODECS=new Set(['DCTDecode','JPXDecode','JBIG2Decode','CCITTFaxDecode']);
+const GENERIC_FILTERS=new Set(['FlateDecode','LZWDecode','ASCIIHexDecode','ASCII85Decode','RunLengthDecode']);
+function filtersOf(doc,dict){
+  const f=doc.resolve(dict.get('Filter'));let p=doc.resolve(dict.get('DecodeParms'));if(p===undefined)p=doc.resolve(dict.get('DP'));
+  const fs=f==null?[]:(Array.isArray(f)?f:[f]);const ps=Array.isArray(p)?p:[p];
+  return fs.map((x,i)=>{const nm=doc.resolve(x);const n=nm instanceof PName?nm.n:'?';return{name:FILTER_ALIAS[n]||n,parms:doc.resolve(ps[i])||null};});
+}
+function applyFilter(doc,f,data){
+  switch(f.name){
+    case 'FlateDecode':return predictor(doc,inflate(data),f.parms);
+    case 'LZWDecode':{const e=f.parms instanceof PDict?doc.resolve(f.parms.get('EarlyChange')):undefined;return predictor(doc,lzwDecode(data,e===0?0:1),f.parms);}
+    case 'ASCIIHexDecode':return asciiHex(data);
+    case 'ASCII85Decode':return ascii85(data);
+    case 'RunLengthDecode':return runLength(data);
+    default:throw new UserError('対応していない圧縮形式：'+f.name);
+  }
+}
+// 画像の圧縮形式（JPEGなど）は最後の段に残して返せる
+function decodeStream(doc,st,allowCodecTail){
+  const fl=filtersOf(doc,st.dict);let d=st.data;
+  for(let i=0;i<fl.length;i++){const f=fl[i];
+    if(IMAGE_CODECS.has(f.name)){if(allowCodecTail&&i===fl.length-1)return{data:d,codec:f.name};throw new UserError('対応していない圧縮形式：'+f.name);}
+    d=applyFilter(doc,f,d);}
+  return{data:d,codec:null};
+}
+
+/* =====================================================================
+   3. 構文解析
+   ===================================================================== */
+class Parser{
+  constructor(b,p){this.b=b;this.p=p||0;}
+  skip(){const b=this.b,n=b.length;let p=this.p;
+    while(p<n){const c=b[p];if(WS[c])p++;else if(c===37){while(p<n&&b[p]!==10&&b[p]!==13)p++;}else break;}
+    this.p=p;}
+  readInt(){this.skip();const b=this.b;let p=this.p,neg=false;
+    if(b[p]===45){neg=true;p++;}else if(b[p]===43)p++;
+    const s=p;let v=0;while(p<b.length&&b[p]>=48&&b[p]<=57){v=v*10+(b[p]-48);p++;}
+    if(p===s)return null;this.p=p;return neg?-v:v;}
+  parse(depth){
+    depth=depth||0;if(depth>200)throw new Error('too deep');
+    this.skip();const b=this.b,c=b[this.p];
+    if(c===undefined)throw new Error('EOF');
+    if(c===47)return this.name();
+    if(c===40)return this.literal();
+    if(c===60){if(b[this.p+1]===60){this.p+=2;return this.dict(depth);}return this.hex();}
+    if(c===91){this.p++;const a=[];
+      for(;;){this.skip();const d=b[this.p];if(d===undefined)break;if(d===93){this.p++;break;}
+        const v=this.parse(depth+1);if(v instanceof PKeyword){if(v.k==='endobj'||v.k==='stream'||v.k===']')break;continue;}a.push(v);}
+      return a;}
+    if((c>=48&&c<=57)||c===43||c===45||c===46)return this.number();
+    let p=this.p;while(p<b.length&&!WS[b[p]]&&!DELIM[b[p]])p++;
+    if(p===this.p){this.p++;return new PKeyword(String.fromCharCode(c));}
+    const k=latin1(b,this.p,p);this.p=p;
+    if(k==='true')return true;if(k==='false')return false;if(k==='null')return null;
+    return new PKeyword(k);
+  }
+  number(){
+    const b=this.b;let p=this.p;const s=p;
+    if(b[p]===43||b[p]===45)p++;
+    while(p<b.length&&((b[p]>=48&&b[p]<=57)||b[p]===46||b[p]===45))p++;
+    const str=latin1(b,s,p);this.p=p;let v=parseFloat(str);if(!isFinite(v))v=0;
+    if(/^\d+$/.test(str)){
+      const save=this.p;this.skip();let q=this.p;const q0=q;
+      while(q<b.length&&b[q]>=48&&b[q]<=57)q++;
+      if(q>q0&&(q>=b.length||WS[b[q]]||DELIM[b[q]])){
+        const gen=+latin1(b,q0,q);this.p=q;this.skip();
+        if(b[this.p]===82&&(this.p+1>=b.length||WS[b[this.p+1]]||DELIM[b[this.p+1]])){this.p++;return new PRef(v,gen);}
+      }
+      this.p=save;
+    }
+    return v;
+  }
+  name(){const b=this.b;let p=this.p+1,s='';
+    while(p<b.length){const c=b[p];if(WS[c]||DELIM[c])break;
+      if(c===35&&p+2<b.length&&hexVal(b[p+1])>=0&&hexVal(b[p+2])>=0){s+=String.fromCharCode(hexVal(b[p+1])*16+hexVal(b[p+2]));p+=3;}
+      else{s+=String.fromCharCode(c);p++;}}
+    this.p=p;return N(s);}
+  literal(){const b=this.b;let p=this.p+1,depth=1;const o=[];
+    while(p<b.length){let c=b[p++];
+      if(c===92){c=b[p++];
+        switch(c){case 110:o.push(10);break;case 114:o.push(13);break;case 116:o.push(9);break;case 98:o.push(8);break;case 102:o.push(12);break;
+          case 13:if(b[p]===10)p++;break;case 10:break;
+          default:if(c>=48&&c<=55){let v=c-48;for(let k=0;k<2&&b[p]>=48&&b[p]<=55;k++)v=v*8+(b[p++]-48);o.push(v&255);}else if(c!==undefined)o.push(c);}
+      }else if(c===40){depth++;o.push(c);}
+      else if(c===41){if(--depth===0)break;o.push(c);}
+      else if(c===13){o.push(10);if(b[p]===10)p++;}
+      else o.push(c);}
+    this.p=p;return new PStr(Uint8Array.from(o));}
+  hex(){const b=this.b;let p=this.p+1,hi=-1;const o=[];
+    while(p<b.length){const c=b[p++];if(c===62)break;const h=hexVal(c);if(h<0)continue;if(hi<0)hi=h;else{o.push(hi*16+h);hi=-1;}}
+    if(hi>=0)o.push(hi*16);this.p=p;return new PStr(Uint8Array.from(o));}
+  dict(depth){const m=new Map(),b=this.b;
+    for(;;){this.skip();const c=b[this.p];if(c===undefined)break;
+      if(c===62&&b[this.p+1]===62){this.p+=2;break;}
+      if(c===47){const k=this.name().n;const v=this.parse(depth+1);
+        if(v instanceof PKeyword){if(v.k==='endobj'||v.k==='stream')break;continue;}m.set(k,v);}
+      else{const v=this.parse(depth+1);if(v instanceof PKeyword&&(v.k==='endobj'||v.k==='stream'))break;}}
+    return new PDict(m);}
+}
+
+/* =====================================================================
+   4. 文書の読み込み
+   ===================================================================== */
+class PdfDoc{
+  constructor(b){
+    this.b=b;this.xref=new Map();this.cache=new Map();this.stmCache=new Map();this.loading=new Set();
+    this.trailer=null;this.repaired=false;this.scanned=null;
+    try{this.readChain();}catch(e){this.xref=new Map();this.trailer=null;}
+    if(!this.trailerOK()){this.reconstruct();}
+    if(this.trailer&&this.trailer.get('Encrypt'))throw new UserError('パスワードや暗号化で保護されたPDFには対応していません。保護を解除したPDFでお試しください。');
+    if(!this.trailerOK())throw new UserError('PDFの構造を読み取れませんでした。ファイルが壊れている可能性があります。');
+  }
+  trailerOK(){try{if(!this.trailer)return false;const r=this.resolve(this.trailer.get('Root'));return r instanceof PDict&&this.resolve(r.get('Pages')) instanceof PDict;}catch(e){return false;}}
+  resolve(v){let n=0;while(v instanceof PRef&&n++<32)v=this.get(v.num);return v;}
+  get(num){
+    if(this.cache.has(num))return this.cache.get(num);
+    if(this.loading.has(num))return null;
+    this.loading.add(num);
+    let v=null;const e=this.xref.get(num);
+    try{
+      if(e&&e.t===1){try{v=this.parseAt(e.off,num).val;}catch(err){v=this.fromScan(num);}}
+      else if(e&&e.t===2){try{v=this.fromStm(e.stm,e.idx,num);}catch(err){v=this.fromScan(num);}}
+      else if(!e){v=this.fromScan(num);}
+    }finally{this.loading.delete(num);}
+    this.cache.set(num,v);return v;
+  }
+  parseAt(off,expect){
+    const b=this.b,p=new Parser(b,off);
+    const num=p.readInt(),gen=p.readInt();p.skip();
+    if(num===null||gen===null||!startsWith(b,p.p,'obj'))throw new Error('obj header');
+    if(expect!=null&&num!==expect)throw new Error('num mismatch');
+    p.p+=3;let val=p.parse();
+    if(val instanceof PDict){p.skip();
+      if(startsWith(b,p.p,'stream')){
+        let s=p.p+6;if(b[s]===13)s++;if(b[s]===10)s++;
+        let L=null;try{L=this.resolve(val.get('Length'));}catch(e){L=null;}
+        let end=null;
+        if(typeof L==='number'&&L>=0&&s+L<=b.length){let q=s+L;while(q<b.length&&WS[b[q]])q++;if(startsWith(b,q,'endstream'))end=s+L;}
+        if(end===null){const e=indexOfBytes(b,'endstream',s);if(e<0)end=b.length;else{end=e;if(b[end-1]===10)end--;if(b[end-1]===13)end--;}}
+        val=new PStream(val,b.subarray(s,end));
+      }}
+    if(val instanceof PKeyword)val=null;
+    return{num,gen,val};
+  }
+  fromStm(stm,idx,num){
+    let e=this.stmCache.get(stm);
+    if(!e){const st=this.get(stm);if(!(st instanceof PStream))throw new Error('no objstm');
+      const data=decodeStream(this,st,false).data;const n=this.resolve(st.dict.get('N'))|0,first=this.resolve(st.dict.get('First'))|0;
+      const p=new Parser(data,0),pairs=[];
+      for(let i=0;i<n;i++){const a=p.readInt(),o=p.readInt();if(a===null||o===null)break;pairs.push([a,o]);}
+      e={data,first,pairs};this.stmCache.set(stm,e);}
+    let pr=e.pairs[idx];if(!pr||pr[0]!==num)pr=e.pairs.find(x=>x[0]===num);
+    if(!pr)throw new Error('not in objstm');
+    let v=new Parser(e.data,e.first+pr[1]).parse();if(v instanceof PKeyword)v=null;return v;
+  }
+  readChain(){
+    const b=this.b;const sx=lastIndexOfBytes(b,'startxref',b.length-1,Math.max(0,b.length-8192));
+    if(sx<0)throw new Error('no startxref');
+    let off=new Parser(b,sx+9).readInt();const seen=new Set();let first=true;
+    while(off!=null&&off>=0&&off<b.length&&!seen.has(off)){
+      seen.add(off);let tr;const p=new Parser(b,off);p.skip();
+      if(startsWith(b,p.p,'xref')){p.p+=4;tr=this.readTable(p);
+        const xs=tr.get('XRefStm');if(typeof xs==='number'){try{this.readXStream(xs);}catch(e){}}}
+      else tr=this.readXStream(off);
+      if(first){this.trailer=tr;first=false;}
+      const prev=tr.get('Prev');off=typeof prev==='number'?prev:null;
+    }
+  }
+  readTable(p){
+    const b=this.b;
+    for(;;){p.skip();
+      if(startsWith(b,p.p,'trailer')){p.p+=7;const t=p.parse();if(!(t instanceof PDict))throw new Error('trailer');return t;}
+      const start=p.readInt(),count=p.readInt();if(start===null||count===null)throw new Error('xref');
+      for(let i=0;i<count;i++){const o=p.readInt(),g=p.readInt();p.skip();const t=b[p.p];p.p++;
+        if(o===null||g===null)throw new Error('xref entry');
+        const num=start+i;if(!this.xref.has(num))this.xref.set(num,t===110?{t:1,off:o,gen:g}:{t:0});}}
+  }
+  readXStream(off){
+    const r=this.parseAt(off,null);const st=r.val;
+    if(!(st instanceof PStream))throw new Error('xref stream');
+    const d=st.dict,W=this.resolve(d.get('W')),size=this.resolve(d.get('Size'));
+    const idx=this.resolve(d.get('Index'))||[0,size];const data=decodeStream(this,st,false).data;
+    let pos=0;const rd=n=>{let v=0;for(let i=0;i<n;i++)v=v*256+(data[pos++]||0);return v;};
+    const [w0,w1,w2]=W;const rowLen=w0+w1+w2;
+    for(let k=0;k<idx.length;k+=2){const s=idx[k],c=idx[k+1];
+      for(let i=0;i<c;i++){if(pos+rowLen>data.length)break;
+        const t=w0?rd(w0):1,f1=rd(w1),f2=rd(w2),num=s+i;
+        if(!this.xref.has(num)){if(t===1)this.xref.set(num,{t:1,off:f1,gen:f2});else if(t===2)this.xref.set(num,{t:2,stm:f1,idx:f2});else if(t===0)this.xref.set(num,{t:0});}}}
+    if(!this.xref.has(r.num))this.xref.set(r.num,{t:1,off,gen:0});
+    return d;
+  }
+  scan(){
+    if(this.scanned)return this.scanned;
+    const b=this.b,map=new Map();let i=0;
+    while((i=indexOfBytes(b,'obj',i))>=0){
+      const after=b[i+3];
+      if(after===undefined||WS[after]||DELIM[after]){
+        let p=i-1;while(p>=0&&WS[b[p]])p--;let e2=p;while(p>=0&&b[p]>=48&&b[p]<=57)p--;
+        if(p<e2){const gen=+latin1(b,p+1,e2+1);let q=p;while(q>=0&&WS[b[q]])q--;
+          if(q<p){const e1=q;while(q>=0&&b[q]>=48&&b[q]<=57)q--;
+            if(q<e1&&(q<0||WS[b[q]]||DELIM[b[q]])){map.set(+latin1(b,q+1,e1+1),{off:q+1,gen});}}}}
+      i+=3;}
+    this.scanned=map;return map;
+  }
+  fromScan(num){const e=this.scan().get(num);if(!e)return null;try{return this.parseAt(e.off,num).val;}catch(err){return null;}}
+  reconstruct(){
+    this.repaired=true;this.cache=new Map();this.stmCache=new Map();
+    const sc=this.scan();const xr=new Map();
+    for(const [n,e] of sc)xr.set(n,{t:1,off:e.off,gen:e.gen});
+    this.xref=xr;
+    let trailer=null,catalog=null,xstreamTrailer=null;
+    for(const [n] of sc){let v;try{v=this.get(n);}catch(e){continue;}
+      if(v instanceof PStream){const t=v.dict.get('Type');
+        if(t instanceof PName&&t.n==='ObjStm'){try{const data=decodeStream(this,v,false).data;const cnt=this.resolve(v.dict.get('N'))|0;const p=new Parser(data,0);
+          for(let k=0;k<cnt;k++){const a=p.readInt(),o=p.readInt();if(a===null||o===null)break;if(!xr.has(a))xr.set(a,{t:2,stm:n,idx:k});}}catch(e){}}
+        if(t instanceof PName&&t.n==='XRef'&&v.dict.get('Root'))xstreamTrailer=v.dict;}
+      else if(v instanceof PDict){const t=v.get('Type');if(t instanceof PName&&t.n==='Catalog')catalog=n;}}
+    const b=this.b;let i=b.length;
+    while((i=lastIndexOfBytes(b,'trailer',i-1,0))>=0){try{const t=new Parser(b,i+7).parse();if(t instanceof PDict&&t.get('Root')){trailer=t;break;}}catch(e){}}
+    this.cache=new Map();
+    if(!trailer)trailer=xstreamTrailer;
+    if(!trailer&&catalog!=null){trailer=new PDict();trailer.set('Root',new PRef(catalog,0));}
+    if(trailer&&catalog!=null){const r=this.resolve(trailer.get('Root'));if(!(r instanceof PDict))trailer.set('Root',new PRef(catalog,0));}
+    this.trailer=trailer;
+  }
+}
+const INHERIT=['Resources','MediaBox','CropBox','Rotate'];
+function collectPages(doc){
+  const root=doc.resolve(doc.trailer.get('Root'));const pages=[],tree=new Set(),seen=new Set();
+  const walk=(ref,inh,depth)=>{
+    if(depth>64)return;
+    const node=doc.resolve(ref);if(!(node instanceof PDict))return;
+    const num=ref instanceof PRef?ref.num:null;
+    if(num!=null){if(seen.has(num))return;seen.add(num);}
+    const type=doc.resolve(node.get('Type')),kids=doc.resolve(node.get('Kids'));
+    const isTree=(type instanceof PName&&type.n==='Pages')||(Array.isArray(kids)&&!(type instanceof PName&&type.n==='Page'));
+    if(isTree){if(num!=null)tree.add(num);const ni=Object.assign({},inh);
+      for(const k of INHERIT)if(node.has(k))ni[k]=node.get(k);
+      if(Array.isArray(kids))for(const k of kids)walk(k,ni,depth+1);}
+    else if(num!=null)pages.push({num,inh});
+  };
+  walk(root.get('Pages'),{},0);
+  return{pages,tree};
+}
+
+/* =====================================================================
+   5. 書き出し（すべて書き直し、オブジェクトストリーム＋xrefストリーム）
+   ===================================================================== */
+function fmtNum(v){
+  if(Number.isInteger(v))return String(v);
+  if(!isFinite(v)||Math.abs(v)<1e-6)return '0';
+  let s=(+v.toFixed(6)).toString();
+  if(s.indexOf('e')>=0)s=v.toFixed(6).replace(/0+$/,'').replace(/\.$/,'');
+  return s;
+}
+function escName(n){let s='';for(let i=0;i<n.length;i++){const c=n.charCodeAt(i);
+  if(c<0x21||c>0x7e||'#()<>[]{}/%'.indexOf(n[i])>=0)s+='#'+(c<16?'0':'')+c.toString(16);else s+=n[i];}return s;}
+function litStr(b){let s='(';for(let i=0;i<b.length;i++){const c=b[i];
+  if(c===40)s+='\\(';else if(c===41)s+='\\)';else if(c===92)s+='\\\\';else if(c===13)s+='\\r';else s+=String.fromCharCode(c);}return s+')';}
+function hexStr(b){let s='<';for(let i=0;i<b.length;i++)s+=(b[i]<16?'0':'')+b[i].toString(16);return s+'>';}
+function serVal(v,ctx){
+  if(v===null||v===undefined)return 'null';
+  if(typeof v==='number')return fmtNum(v);
+  if(typeof v==='boolean')return v?'true':'false';
+  if(v instanceof PName)return '/'+escName(v.n);
+  if(v instanceof PRef){const n=ctx.mapRef(v);return n?n+' 0 R':'null';}
+  if(v instanceof PStr)return litStr(v.b);
+  if(Array.isArray(v)){let s='[';for(let i=0;i<v.length;i++){if(i)s+=' ';s+=serVal(v[i],ctx);}return s+']';}
+  if(v instanceof PDict){let s='<<';for(const [k,x] of v.m){if(x===undefined||x===null)continue;if(ctx.drop&&ctx.drop.has(k))continue;s+='/'+escName(k)+' '+serVal(x,ctx)+' ';}return s+'>>';}
+  return 'null';
+}
+async function deflateBytes(u8){
+  if(typeof CompressionStream==='undefined')return null;
+  try{const cs=new CompressionStream('deflate');const st=new Blob([u8]).stream().pipeThrough(cs);return new Uint8Array(await new Response(st).arrayBuffer());}
+  catch(e){return null;}
+}
+function isImageDict(d){const s=d.get('Subtype');return s instanceof PName&&s.n==='Image';}
+// 書き出す対象を、文書の「根」からたどって集める
+function planObjects(doc,plan){
+  const map=new Map();let c=2;const order=[];
+  const tgt=ref=>{const n=ref.num;if(n===-1||plan.tree.has(n))return -1;if(plan.allPages.has(n)&&!plan.pageDicts.has(n))return 0;return n;};
+  const valueOf=n=>{if(plan.pageDicts.has(n))return plan.pageDicts.get(n);const r=plan.repl.get(n);if(r)return r;return doc.get(n);};
+  const stack=[];
+  const visit=n=>{if(map.has(n))return;const v=valueOf(n);if(v===null||v===undefined||v instanceof PKeyword){map.set(n,0);return;}map.set(n,++c);order.push(n);stack.push(v);};
+  for(const n of plan.pageNums)visit(n);
+  if(plan.rootDict)stack.push(plan.rootDict);
+  if(plan.infoRef)visit(plan.infoRef.num);
+  while(stack.length){
+    const v=stack.pop();
+    if(v instanceof PRef){const t=tgt(v);if(t>0)visit(t);}
+    else if(Array.isArray(v)){for(let i=0;i<v.length;i++){const x=v[i];if(x!==null&&typeof x==='object')stack.push(x);}}
+    else if(v instanceof PDict){for(const [k,x] of v.m){if(x!==null&&typeof x==='object'&&!plan.drop.has(k))stack.push(x);}}
+    else if(v instanceof PStream){for(const [k,x] of v.dict.m){if(k==='Length')continue;if(x!==null&&typeof x==='object'&&!plan.drop.has(k))stack.push(x);}}
+  }
+  const mapRef=ref=>{const t=tgt(ref);if(t===-1)return 2;if(t===0)return 0;return map.get(t)||0;};
+  return{map,order,count:c,mapRef,valueOf};
+}
+function writeN(a,o,v,w){for(let i=w-1;i>=0;i--){a[o+i]=v%256;v=Math.floor(v/256);}}
+async function writePdf(doc,plan,check){
+  const P=planObjects(doc,plan);const ctx={mapRef:P.mapRef,drop:plan.drop};
+  const chunks=[];let pos=0;const push=u=>{chunks.push(u);pos+=u.length;};
+  push(strBytes('%PDF-'+plan.version+'\n%\xE2\xE3\xCF\xD3\n'));
+  const xref=[];const objs=[];
+  const pagesDict=new PDict();pagesDict.set('Type',N('Pages'));pagesDict.set('Kids',plan.pageNums.map(n=>new PRef(n,0)));pagesDict.set('Count',plan.pageNums.length);
+  objs.push([1,serVal(plan.rootDict,ctx)]);objs.push([2,serVal(pagesDict,ctx)]);
+  let k=0;
+  for(const n of P.order){
+    if(check&&(++k%200===0)){check();await tick();}
+    const nn=P.map.get(n),v=P.valueOf(n);
+    if(v instanceof PStream){
+      let data=v.data,dict=v.dict.clone();
+      if(!plan.repl.has(n)&&!dict.has('Filter')&&!dict.has('F')&&data.length>=64){
+        const t=dict.get('Type');const isMeta=t instanceof PName&&t.n==='Metadata';
+        if(!isMeta){let comp=plan.lossless.get(n);
+          if(comp===undefined){comp=await deflateBytes(data);if(comp&&comp.length>=data.length*0.95)comp=null;plan.lossless.set(n,comp);}
+          if(comp){dict.set('Filter',N('FlateDecode'));dict.del('DecodeParms');data=comp;}}}
+      dict.set('Length',data.length);
+      xref[nn]={t:1,off:pos};
+      push(strBytes(nn+' 0 obj\n'+serVal(dict,ctx)+'\nstream\n'));push(data);push(strBytes('\nendstream\nendobj\n'));
+    }else objs.push([nn,serVal(v,ctx)]);
+  }
+  let next=P.count,raw=0,comp=0;
+  for(let i=0;i<objs.length;i+=150){
+    const g=objs.slice(i,i+150),sn=++next;let head='',body='',off=0;
+    for(const [nn,s] of g){head+=nn+' '+off+' ';body+=s+'\n';off+=s.length+1;}
+    head+='\n';const r=strBytes(head+body);raw+=r.length;
+    const c=await deflateBytes(r);const use=c&&c.length<r.length;const d=use?c:r;comp+=d.length;
+    g.forEach(([nn],j)=>{xref[nn]={t:2,stm:sn,idx:j};});
+    xref[sn]={t:1,off:pos};
+    push(strBytes(sn+' 0 obj\n<</Type/ObjStm/N '+g.length+'/First '+head.length+'/Length '+d.length+(use?'/Filter/FlateDecode':'')+'>>\nstream\n'));push(d);push(strBytes('\nendstream\nendobj\n'));
+  }
+  const xn=++next;xref[xn]={t:1,off:pos};const size=xn+1;
+  let w1=1;while(Math.pow(256,w1)<=Math.max(pos,next))w1++;
+  const rl=1+w1+2,xd=new Uint8Array(size*rl);
+  for(let i=0;i<size;i++){const e=xref[i],o=i*rl;
+    if(!e){xd[o]=0;writeN(xd,o+1,0,w1);writeN(xd,o+1+w1,i===0?65535:0,2);}
+    else if(e.t===1){xd[o]=1;writeN(xd,o+1,e.off,w1);writeN(xd,o+1+w1,0,2);}
+    else{xd[o]=2;writeN(xd,o+1,e.stm,w1);writeN(xd,o+1+w1,e.idx,2);}}
+  const xc=await deflateBytes(xd);const xu=xc&&xc.length<xd.length;const xdata=xu?xc:xd;
+  const infoNum=plan.infoRef?(P.map.get(plan.infoRef.num)||0):0;
+  const xoff=pos;
+  push(strBytes(xn+' 0 obj\n<</Type/XRef/Size '+size+'/W[1 '+w1+' 2]/Root 1 0 R'+(infoNum?'/Info '+infoNum+' 0 R':'')+'/ID['+hexStr(plan.id[0])+hexStr(plan.id[1])+']/Length '+xdata.length+(xu?'/Filter/FlateDecode':'')+'>>\nstream\n'));
+  push(xdata);push(strBytes('\nendstream\nendobj\nstartxref\n'+xoff+'\n%%EOF\n'));
+  return{blob:new Blob(chunks,{type:'application/pdf'}),size:pos,raw,comp,objects:P.order.length};
+}
+
+/* =====================================================================
+   6. 画像の判定・復号・再圧縮
+   ===================================================================== */
+// 画質（q）と寸法の倍率（f）の段階。上ほど高画質
+const LADDER=[
+  {q:.85,f:1},{q:.75,f:1},{q:.65,f:1},{q:.6,f:.8},{q:.55,f:.66},{q:.52,f:.55},{q:.5,f:.45},
+  {q:.47,f:.37},{q:.45,f:.3},{q:.42,f:.24},{q:.4,f:.19},{q:.36,f:.15},{q:.32,f:.11}];
+const MAX_PX=16000000;   // iPhone・iPad の canvas 上限に合わせた画素数
+const SMALL_IMAGE=20000; // これより小さい画像は対象外（効果が小さい）
+function classifyCS(doc,cs){
+  const R=x=>doc.resolve(x);cs=R(cs);
+  if(cs instanceof PName){switch(cs.n){
+    case 'DeviceGray':case 'G':case 'CalGray':return{kind:'gray',out:null};
+    case 'DeviceRGB':case 'RGB':return{kind:'rgb',out:null};
+    case 'DeviceCMYK':case 'CMYK':return{kind:'cmyk',out:cs};
+    default:return{err:'特殊な色空間'};}}
+  if(Array.isArray(cs)&&cs.length){const fam=R(cs[0]);const f=fam instanceof PName?fam.n:'';
+    if(cs.length===1&&f)return classifyCS(doc,fam);
+    if(f==='ICCBased'){const s=R(cs[1]);const n=s instanceof PStream?R(s.dict.get('N')):0;
+      if(n===1)return{kind:'gray',out:null};if(n===3)return{kind:'rgb',out:cs};
+      if(n===4)return{kind:'cmyk',out:cs};return{err:'特殊な色空間'};}
+    if(f==='CalRGB')return{kind:'rgb',out:cs};
+    if(f==='CalGray')return{kind:'gray',out:null};
+    if(f==='Indexed'||f==='I'){const base=classifyCS(doc,cs[1]);if(base.err||base.kind==='indexed'||base.kind==='cmyk')return{err:base.err||'特殊な色空間'};
+      const hival=R(cs[2])|0;let lut=R(cs[3]);
+      if(lut instanceof PStr)lut=lut.b;else if(lut instanceof PStream){try{lut=decodeStream(doc,lut,false).data;}catch(e){return{err:'特殊な色空間'};}}else return{err:'特殊な色空間'};
+      return{kind:'indexed',base:base.kind,out:base.out,hival,lut,comps:base.kind==='gray'?1:3};}
+    if(f==='DeviceCMYK')return{kind:'cmyk',out:cs};}
+  if(cs==null)return{err:'色空間の指定がない画像'};
+  return{err:'特殊な色空間'};
+}
+function isDefaultDecode(dec,cs,bpc){
+  if(cs.kind==='indexed')return dec.length===2&&dec[0]===0&&dec[1]===(1<<bpc)-1;
+  const n=cs.kind==='rgb'?3:cs.kind==='cmyk'?4:1;if(dec.length!==n*2)return false;
+  for(let i=0;i<n;i++)if(dec[2*i]!==0||dec[2*i+1]!==1)return false;return true;
+}
+function isInvertedDecode(dec,n){if(!Array.isArray(dec)||dec.length!==n*2)return false;for(let i=0;i<n;i++)if(dec[2*i]!==1||dec[2*i+1]!==0)return false;return true;}
+function analyzeImage(doc,num,st,maskTargets){
+  const d=st.dict,R=x=>doc.resolve(x);
+  const info={num,w:R(d.get('Width'))|0,h:R(d.get('Height'))|0,orig:st.data.length,eligible:false,reason:'',pages:[],protect:false};
+  const no=r=>{info.reason=r;return info;};
+  if(maskTargets.has(num))return no('透明部分・型抜きの情報（マスク）');
+  if(R(d.get('ImageMask'))===true)return no('白黒の型抜き画像（マスク）');
+  if(d.has('F'))return no('外部ファイルを参照する画像');
+  let fl;try{fl=filtersOf(doc,d);}catch(e){return no('読み込めない形式');}
+  for(let i=0;i<fl.length-1;i++)if(IMAGE_CODECS.has(fl[i].name))return no('特殊な圧縮形式');
+  const last=fl.length?fl[fl.length-1].name:null;
+  if(last==='JPXDecode')return no('JPEG 2000形式（対応外）');
+  if(last==='JBIG2Decode')return no('JBIG2形式（白黒スキャン、対応外）');
+  if(last==='CCITTFaxDecode')return no('ファクス形式（白黒、対応外）');
+  for(const f of fl)if(!GENERIC_FILTERS.has(f.name)&&f.name!=='DCTDecode')return no('対応していない圧縮形式（'+f.name+'）');
+  if(Array.isArray(R(d.get('Mask'))))return no('色の指定で透明にする画像');
+  if(info.w<=0||info.h<=0)return no('寸法が不正');
+  const cs=classifyCS(doc,d.get('ColorSpace'));if(cs.err)return no(cs.err);
+  const bpc=R(d.get('BitsPerComponent'))||8;const isJpeg=last==='DCTDecode';
+  if(cs.kind==='cmyk'){
+    if(!isJpeg&&bpc!==8)return no(bpc===16?'16ビット画像':'特殊なビット数');
+    if(info.w*info.h>CMYK_MAX)return no('CMYK画像が大きすぎる（'+Math.round(CMYK_MAX/1e4)+'万画素まで）');
+    const dec=R(d.get('Decode'));let inv=false;
+    if(Array.isArray(dec)){if(isInvertedDecode(dec,4))inv=true;else if(!isDefaultDecode(dec,cs,8))return no('色の反転などの指定付き');}
+    if(st.data.length<SMALL_IMAGE)return no('小さい画像（圧縮の効果が小さいため）');
+    Object.assign(info,{eligible:true,cs,bpc,isJpeg,inv});return info;
+  }
+  if(isJpeg){if(cs.kind==='indexed')return no('特殊な色空間');}
+  else if(cs.kind==='rgb'){if(bpc!==8)return no(bpc===16?'16ビット画像':'特殊なビット数');}
+  else if(cs.kind==='gray'){if(bpc===1)return no('白黒2値画像（文字がつぶれるおそれがあるため）');if(![2,4,8].includes(bpc))return no(bpc===16?'16ビット画像':'特殊なビット数');}
+  else if(![1,2,4,8].includes(bpc))return no('特殊なビット数');
+  const dec=R(d.get('Decode'));if(Array.isArray(dec)&&!isDefaultDecode(dec,cs,isJpeg?8:bpc))return no('色の反転などの指定付き');
+  if(st.data.length<SMALL_IMAGE)return no('小さい画像（圧縮の効果が小さいため）');
+  Object.assign(info,{eligible:true,cs,bpc,isJpeg});
+  return info;
+}
+function mkCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
+function freeCanvas(c){if(c){c.width=0;c.height=0;}}
+async function bitmapFromJpeg(bytes){
+  const blob=new Blob([bytes],{type:'image/jpeg'});
+  try{return await createImageBitmap(blob,{colorSpaceConversion:'none',imageOrientation:'none'});}catch(e){}
+  try{return await createImageBitmap(blob,{colorSpaceConversion:'none'});}catch(e){}
+  try{return await createImageBitmap(blob);}catch(e){}
+  const url=URL.createObjectURL(blob);
+  try{const img=new Image();img.src=url;await img.decode();return img;}finally{URL.revokeObjectURL(url);}
+}
+function rawToRGBA(data,info,step,out){
+  const{w,h,cs,bpc}=info;const ow=Math.ceil(w/step),oh=Math.ceil(h/step);
+  const comps=cs.kind==='rgb'?3:1,rowBytes=Math.ceil(w*comps*bpc/8),mx=(1<<bpc)-1;
+  let o=0;
+  for(let oy=0;oy<oh;oy++){const rb=oy*step*rowBytes;
+    for(let ox=0;ox<ow;ox++){const x=ox*step;let r,g,b;
+      if(cs.kind==='rgb'){const i=rb+x*3;r=data[i];g=data[i+1];b=data[i+2];}
+      else{let v;if(bpc===8)v=data[rb+x];else{const bit=x*bpc,byte=data[rb+(bit>>3)];v=byte===undefined?undefined:(byte>>(8-bpc-(bit&7)))&mx;}
+        if(v===undefined){r=g=b=255;}
+        else if(cs.kind==='gray'){r=g=b=bpc===8?v:Math.round(v*255/mx);}
+        else{if(v>cs.hival)v=cs.hival;if(cs.comps===1){r=g=b=cs.lut[v];}else{const i=v*3;r=cs.lut[i];g=cs.lut[i+1];b=cs.lut[i+2];}}}
+      out[o++]=r===undefined?255:r;out[o++]=g===undefined?255:g;out[o++]=b===undefined?255:b;out[o++]=255;}}
+}
+// 元の画像を canvas に読み込む（大きすぎる画像は MAX_PX まで縮めて読む）
+async function decodeSource(doc,info){
+  const st=doc.get(info.num);const{data,codec}=decodeStream(doc,st,true);
+  if(codec==='DCTDecode'){
+    const bmp=await bitmapFromJpeg(data);const bw=bmp.width,bh=bmp.height;
+    if(bw!==info.w||bh!==info.h){if(bmp.close)bmp.close();throw new Error('寸法が一致しない');}
+    const s=Math.min(1,Math.sqrt(MAX_PX/(bw*bh)));const cw=Math.max(1,Math.round(bw*s)),ch=Math.max(1,Math.round(bh*s));
+    const c=mkCanvas(cw,ch),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cw,ch);x.imageSmoothingQuality='high';x.drawImage(bmp,0,0,cw,ch);
+    if(bmp.close)bmp.close();return{canvas:c,jpeg:data};
+  }
+  const step=Math.max(1,Math.ceil(Math.sqrt(info.w*info.h/MAX_PX)));
+  const cw=Math.ceil(info.w/step),ch=Math.ceil(info.h/step);
+  const c=mkCanvas(cw,ch),x=c.getContext('2d');const id=x.createImageData(cw,ch);
+  rawToRGBA(data,info,step,id.data);x.putImageData(id,0,0);return{canvas:c,jpeg:null};
+}
+function toBlob(c,type,q){return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('画像の書き出しに失敗')),type,q));}
+function resample(pyr,dw,dh){
+  let i=0;
+  for(;;){const c=pyr[i];if(c.width/2<dw||c.height/2<dh)break;
+    if(!pyr[i+1]){const n=mkCanvas(Math.max(1,c.width>>1),Math.max(1,c.height>>1));const x=n.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,n.width,n.height);pyr.push(n);}
+    i++;}
+  const src=pyr[i];if(src.width===dw&&src.height===dh)return{c:src,tmp:false};
+  const o=mkCanvas(dw,dh),x=o.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(src,0,0,dw,dh);return{c:o,tmp:true};
+}
+// 全段階の JPEG を作り、サイズを記録する（元より大きいものは保持しない）
+async function encodeLevels(src,info,cap,check){
+  const pyr=[src],memo=new Map(),levels=[];
+  for(const L of LADDER){
+    check();
+    let s=L.f;if(cap)s=Math.min(s,cap/Math.max(info.w,info.h));s=Math.min(s,1);
+    let dw=Math.max(1,Math.round(info.w*s)),dh=Math.max(1,Math.round(info.h*s));
+    if(dw>src.width||dh>src.height){dw=src.width;dh=src.height;}
+    const key=dw+'x'+dh+'@'+L.q;let r=memo.get(key);
+    if(!r){const{c,tmp}=resample(pyr,dw,dh);const blob=await toBlob(c,'image/jpeg',L.q);if(tmp)freeCanvas(c);
+      r={size:blob.size,w:dw,h:dh,blob:blob.size<info.orig?blob:null,bytes:null};memo.set(key,r);await tick();}
+    levels.push(r);
+  }
+  for(let i=1;i<pyr.length;i++)freeCanvas(pyr[i]);
+  return levels;
+}
+function thumbOf(src){
+  const s=Math.min(1,240/Math.max(src.width,src.height));const c=mkCanvas(Math.max(1,Math.round(src.width*s)),Math.max(1,Math.round(src.height*s)));
+  const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);const u=c.toDataURL('image/jpeg',.8);freeCanvas(c);return u;
+}
+function makeJpegDict(doc,st,info,w,h){
+  const d=st.dict.clone();
+  for(const k of ['Filter','DecodeParms','DP','DL','Length'])d.del(k);
+  if(info.cs.kind!=='cmyk')d.del('Decode');
+  d.set('Filter',N('DCTDecode'));d.set('Width',w);d.set('Height',h);d.set('BitsPerComponent',8);
+  d.set('ColorSpace',info.cs.out||N('DeviceRGB'));
+  return d;
+}
+
+/* =====================================================================
+   6b. CMYK画像：自前の JPEG 読み込み・書き出し（色空間を変えずに再圧縮）
+   ===================================================================== */
+const ZZ=new Int32Array([0,1,8,16,9,2,3,10,17,24,32,25,18,11,4,5,12,19,26,33,40,48,41,34,27,20,13,6,7,14,21,28,35,42,49,56,57,50,43,36,29,22,15,23,30,37,44,51,58,59,52,45,38,31,39,46,53,60,61,54,47,55,62,63]);
+const AAN=[1,1.387039845,1.306562965,1.175875602,1,0.785694958,0.5411961,0.275899379];
+const CMYK_MAX=30000000;  // CMYK画像として扱う画素数の上限（メモリ対策）
+function buildHuff(counts,vals){
+  const look=new Uint16Array(512),max=new Int32Array(18).fill(-1),min=new Int32Array(18),ptr=new Int32Array(18);
+  let code=0,k=0;
+  for(let l=1;l<=16;l++){const n=counts[l-1];ptr[l]=k;min[l]=code;
+    for(let i=0;i<n;i++){if(l<=9){const s=code<<(9-l),e=s+(1<<(9-l));for(let j=s;j<e;j++)look[j]=(l<<8)|vals[k];}code++;k++;}
+    max[l]=n?code-1:-1;code<<=1;}
+  return{look,max,min,ptr,vals:Uint8Array.from(vals)};
+}
+function jpegScan(data,start,frame,sc,ri,Ss,Se,Ah,Al){
+  const len=data.length;let pos=start,bb=0,bc=0,marker=false,eob=0;
+  const fill=()=>{while(bc<=24){let b=0;if(!marker&&pos<len){b=data[pos];if(b===0xFF){if(data[pos+1]===0)pos+=2;else{marker=true;b=0;}}else pos++;}bb=((bb<<8)|b)>>>0;bc+=8;}};
+  const recv=n=>{if(!n)return 0;fill();const v=(bb>>>(bc-n))&((1<<n)-1);bc-=n;return v;};
+  const ext=(v,n)=>v<(1<<(n-1))?v-(1<<n)+1:v;
+  const huff=h=>{fill();const e=h.look[(bb>>>(bc-9))&511];if(e){bc-=e>>8;return e&255;}
+    let code=0;for(let l=1;l<=16;l++){code=(code<<1)|((bb>>>(bc-1))&1);bc--;if(code<=h.max[l])return h.vals[h.ptr[l]+code-h.min[l]];}
+    throw new Error('JPEGの符号が壊れています');};
+  const p1=1<<Al,m1=-1<<Al;
+  let dec;
+  if(!frame.progressive)dec=(c,o)=>{const co=c.coef;const t=huff(c.dc);c.pred+=t?ext(recv(t),t):0;co[o]=c.pred;
+    for(let k=1;k<64;){const rs=huff(c.ac),s=rs&15,r=rs>>4;if(!s){if(r<15)break;k+=16;continue;}k+=r;co[o+ZZ[k]]=ext(recv(s),s);k++;}};
+  else if(Ss===0){
+    if(Ah===0)dec=(c,o)=>{const t=huff(c.dc);c.pred+=t?ext(recv(t),t):0;c.coef[o]=c.pred*p1;};
+    else dec=(c,o)=>{if(recv(1))c.coef[o]|=p1;};
+  }else if(Ah===0)dec=(c,o)=>{
+    if(eob>0){eob--;return;}const co=c.coef;
+    for(let k=Ss;k<=Se;k++){const rs=huff(c.ac);let r=rs>>4,s=rs&15;
+      if(s){k+=r;co[o+ZZ[k]]=ext(recv(s),s)*p1;}
+      else if(r===15)k+=15;
+      else{eob=(1<<r)+(r?recv(r):0)-1;break;}}};
+  else dec=(c,o)=>{
+    const co=c.coef;let k=Ss;
+    if(eob<=0){
+      for(;k<=Se;k++){const rs=huff(c.ac);let r=rs>>4,s=rs&15;
+        if(s){s=recv(1)?p1:m1;}else if(r!==15){eob=(1<<r)+(r?recv(r):0);break;}
+        do{const z=o+ZZ[k];
+          if(co[z]!==0){if(recv(1)&&(co[z]&p1)===0)co[z]+=co[z]>=0?p1:m1;}
+          else{if(--r<0)break;}
+          k++;}while(k<=Se);
+        if(s&&k<=Se)co[o+ZZ[k]]=s;}}
+    if(eob>0){for(;k<=Se;k++){const z=o+ZZ[k];if(co[z]!==0&&recv(1)&&(co[z]&p1)===0)co[z]+=co[z]>=0?p1:m1;}eob--;}};
+  for(const c of sc)c.pred=0;
+  const restart=()=>{bb=0;bc=0;eob=0;for(const c of sc)c.pred=0;
+    while(pos<len-1&&!(data[pos]===0xFF&&data[pos+1]>=0xD0&&data[pos+1]<=0xD7))pos++;
+    if(pos<len-1)pos+=2;marker=false;};
+  if(sc.length===1){const c=sc[0],tot=c.bpl*c.bpc;
+    for(let n=0;n<tot;n++){if(ri&&n&&n%ri===0)restart();dec(c,(((n/c.bpl)|0)*c.bplM+n%c.bpl)*64);}}
+  else{const tot=frame.mcuX*frame.mcuY;
+    for(let n=0;n<tot;n++){if(ri&&n&&n%ri===0)restart();const mr=(n/frame.mcuX)|0,mc=n%frame.mcuX;
+      for(const c of sc)for(let v=0;v<c.v;v++)for(let h=0;h<c.h;h++)dec(c,((mr*c.v+v)*c.bplM+mc*c.h+h)*64);}}
+  if(marker){while(pos<len&&data[pos]!==0xFF)pos++;return pos;}
+  while(pos<len-1){if(data[pos]===0xFF&&data[pos+1]!==0&&!(data[pos+1]>=0xD0&&data[pos+1]<=0xD7))break;pos++;}
+  return pos;
+}
+function idct8(co,o,qa,ws,out){
+  for(let i=0;i<8;i++){
+    const d0=co[o+i]*qa[i],d1=co[o+8+i]*qa[8+i],d2=co[o+16+i]*qa[16+i],d3=co[o+24+i]*qa[24+i],
+      d4=co[o+32+i]*qa[32+i],d5=co[o+40+i]*qa[40+i],d6=co[o+48+i]*qa[48+i],d7=co[o+56+i]*qa[56+i];
+    if(!(d1||d2||d3||d4||d5||d6||d7)){for(let k=0;k<8;k++)ws[i+8*k]=d0;continue;}
+    let t10=d0+d4,t11=d0-d4,t13=d2+d6,t12=(d2-d6)*1.414213562-t13;
+    const e0=t10+t13,e3=t10-t13,e1=t11+t12,e2=t11-t12;
+    const z13=d5+d3,z10=d5-d3,z11=d1+d7,z12=d1-d7;
+    const o7=z11+z13,o11=(z11-z13)*1.414213562,z5=(z10+z12)*1.847759065;
+    const o10=1.0823922*z12-z5,o12=-2.61312593*z10+z5,o6=o12-o7,o5=o11-o6,o4=o10+o5;
+    ws[i]=e0+o7;ws[i+56]=e0-o7;ws[i+8]=e1+o6;ws[i+48]=e1-o6;ws[i+16]=e2+o5;ws[i+40]=e2-o5;ws[i+32]=e3+o4;ws[i+24]=e3-o4;
+  }
+  for(let r=0;r<8;r++){const b=r*8;
+    const d0=ws[b],d1=ws[b+1],d2=ws[b+2],d3=ws[b+3],d4=ws[b+4],d5=ws[b+5],d6=ws[b+6],d7=ws[b+7];
+    let t10=d0+d4,t11=d0-d4,t13=d2+d6,t12=(d2-d6)*1.414213562-t13;
+    const e0=t10+t13,e3=t10-t13,e1=t11+t12,e2=t11-t12;
+    const z13=d5+d3,z10=d5-d3,z11=d1+d7,z12=d1-d7;
+    const o7=z11+z13,o11=(z11-z13)*1.414213562,z5=(z10+z12)*1.847759065;
+    const o10=1.0823922*z12-z5,o12=-2.61312593*z10+z5,o6=o12-o7,o5=o11-o6,o4=o10+o5;
+    out[b]=(e0+o7)/8+128;out[b+7]=(e0-o7)/8+128;out[b+1]=(e1+o6)/8+128;out[b+6]=(e1-o6)/8+128;
+    out[b+2]=(e2+o5)/8+128;out[b+5]=(e2-o5)/8+128;out[b+4]=(e3+o4)/8+128;out[b+3]=(e3-o4)/8+128;}
+}
+// JPEG を読み、各成分の値（色変換後）をそのまま返す。ct：PDF の ColorTransform 指定
+function decodeJpeg(data,ct){
+  const len=data.length,u16=p=>(data[p]<<8)|data[p+1];
+  if(data[0]!==0xFF||data[1]!==0xD8)throw new Error('JPEGではありません');
+  const qts=[],dcT=[],acT=[];let frame=null,adobe=null,ri=0,off=2;
+  while(off<len){
+    if(data[off]!==0xFF){off++;continue;}
+    const m=data[off+1];if(m===0xFF){off++;continue;}off+=2;
+    if(m===0xD8||m===0x01||(m>=0xD0&&m<=0xD7))continue;
+    if(m===0xD9)break;
+    const L=u16(off),seg=off+2,end=off+L;
+    if(m===0xEE){if(L>=12&&latin1(data,seg,seg+5)==='Adobe')adobe={transform:data[seg+11]};}
+    else if(m===0xDB){let p=seg;while(p<end){const pq=data[p]>>4,tq=data[p]&15;p++;const t=new Float32Array(64);
+      for(let k=0;k<64;k++)t[ZZ[k]]=pq?u16(p+2*k):data[p+k];p+=pq?128:64;qts[tq]=t;}}
+    else if(m===0xC4){let p=seg;while(p<end){const tc=data[p]>>4,th=data[p]&15;p++;const counts=data.subarray(p,p+16);let tot=0;for(let i=0;i<16;i++)tot+=counts[i];
+      const h=buildHuff(counts,data.subarray(p+16,p+16+tot));p+=16+tot;if(tc===0)dcT[th]=h;else acT[th]=h;}}
+    else if(m===0xC0||m===0xC1||m===0xC2){
+      if(data[seg]!==8)throw new Error('8ビット以外のJPEG');
+      const H=u16(seg+1),W=u16(seg+3),nc=data[seg+5],comps=[];let hm=1,vm=1;
+      for(let i=0;i<nc;i++){const b=seg+6+i*3;const c={id:data[b],h:data[b+1]>>4||1,v:data[b+1]&15||1,tq:data[b+2]};hm=Math.max(hm,c.h);vm=Math.max(vm,c.v);comps.push(c);}
+      frame={W,H,nc,comps,hm,vm,progressive:m===0xC2,mcuX:Math.ceil(W/(8*hm)),mcuY:Math.ceil(H/(8*vm))};
+      if(W*H>CMYK_MAX)throw new Error('画素数が多すぎます');
+      for(const c of comps){c.bpl=Math.ceil(Math.ceil(W*c.h/hm)/8);c.bpc=Math.ceil(Math.ceil(H*c.v/vm)/8);c.bplM=frame.mcuX*c.h;c.bpcM=frame.mcuY*c.v;c.coef=new Int16Array(c.bplM*c.bpcM*64);}}
+    else if(m>=0xC3&&m<=0xCF&&m!==0xC4&&m!==0xC8&&m!==0xCC)throw new Error('対応していないJPEG形式（可逆・算術符号）');
+    else if(m===0xDD)ri=u16(seg);
+    else if(m===0xDA){
+      if(!frame)throw new Error('JPEGの構造が不正');
+      const ns=data[seg],sc=[];
+      for(let i=0;i<ns;i++){const id=data[seg+1+i*2],t=data[seg+2+i*2];const c=frame.comps.find(x=>x.id===id);if(!c)throw new Error('JPEGの構造が不正');c.dc=dcT[t>>4];c.ac=acT[t&15];sc.push(c);}
+      const p=seg+1+ns*2;off=jpegScan(data,end,frame,sc,ri,data[p],data[p+1],data[p+2]>>4,data[p+2]&15);continue;}
+    off=end;
+  }
+  if(!frame)throw new Error('JPEGの画像情報がありません');
+  const{W,H,nc,comps,hm,vm}=frame,out=new Uint8Array(W*H*nc),ws=new Float32Array(64),px=new Uint8ClampedArray(64);
+  comps.forEach((c,ci)=>{
+    const q=qts[c.tq];if(!q)throw new Error('量子化表がありません');
+    const qa=new Float32Array(64);for(let i=0;i<64;i++)qa[i]=q[i]*AAN[i>>3]*AAN[i&7];
+    const pw=c.bplM*8,ph=c.bpcM*8,plane=new Uint8Array(pw*ph);
+    for(let br=0;br<c.bpcM;br++)for(let bk=0;bk<c.bplM;bk++){idct8(c.coef,(br*c.bplM+bk)*64,qa,ws,px);
+      for(let y=0;y<8;y++)plane.set(px.subarray(y*8,y*8+8),(br*8+y)*pw+bk*8);}
+    c.coef=null;
+    const sx=c.h/hm,sy=c.v/vm;
+    for(let y=0;y<H;y++){const row=Math.min(ph-1,(y*sy)|0)*pw;let o=y*W*nc+ci;
+      if(sx===1){for(let x=0;x<W;x++,o+=nc)out[o]=plane[row+x];}
+      else for(let x=0;x<W;x++,o+=nc)out[o]=plane[row+((x*sx)|0)];}
+  });
+  const tr=adobe?adobe.transform:(ct!=null?ct:(nc===3?1:0));
+  if(nc===4&&tr){for(let i=0;i<out.length;i+=4){const Y=out[i],cb=out[i+1]-128,cr=out[i+2]-128;
+    const r=Y+1.402*cr,g=Y-0.344136*cb-0.714136*cr,b=Y+1.772*cb;
+    out[i]=255-Math.max(0,Math.min(255,Math.round(r)));out[i+1]=255-Math.max(0,Math.min(255,Math.round(g)));out[i+2]=255-Math.max(0,Math.min(255,Math.round(b)));}}
+  return{w:W,h:H,nc,data:out,adobe:!!adobe};
+}
+const STD_Q=[16,11,10,16,24,40,51,61,12,12,14,19,26,58,60,55,14,13,16,24,40,57,69,56,14,17,22,29,51,87,80,62,18,22,37,56,68,109,103,77,24,35,55,64,81,104,113,92,49,64,78,87,103,121,120,101,72,92,95,98,112,100,103,99];
+const DC_BITS=[0,1,5,1,1,1,1,1,1,0,0,0,0,0,0,0],DC_VALS=[0,1,2,3,4,5,6,7,8,9,10,11];
+const AC_BITS=[0,2,1,3,3,2,4,3,5,5,4,4,0,0,1,0x7d];
+const AC_VALS=[0x01,0x02,0x03,0x00,0x04,0x11,0x05,0x12,0x21,0x31,0x41,0x06,0x13,0x51,0x61,0x07,0x22,0x71,0x14,0x32,0x81,0x91,0xa1,0x08,0x23,0x42,0xb1,0xc1,0x15,0x52,0xd1,0xf0,
+  0x24,0x33,0x62,0x72,0x82,0x09,0x0a,0x16,0x17,0x18,0x19,0x1a,0x25,0x26,0x27,0x28,0x29,0x2a,0x34,0x35,0x36,0x37,0x38,0x39,0x3a,0x43,0x44,0x45,0x46,0x47,0x48,0x49,0x4a,
+  0x53,0x54,0x55,0x56,0x57,0x58,0x59,0x5a,0x63,0x64,0x65,0x66,0x67,0x68,0x69,0x6a,0x73,0x74,0x75,0x76,0x77,0x78,0x79,0x7a,0x83,0x84,0x85,0x86,0x87,0x88,0x89,0x8a,
+  0x92,0x93,0x94,0x95,0x96,0x97,0x98,0x99,0x9a,0xa2,0xa3,0xa4,0xa5,0xa6,0xa7,0xa8,0xa9,0xaa,0xb2,0xb3,0xb4,0xb5,0xb6,0xb7,0xb8,0xb9,0xba,0xc2,0xc3,0xc4,0xc5,0xc6,0xc7,0xc8,0xc9,0xca,
+  0xd2,0xd3,0xd4,0xd5,0xd6,0xd7,0xd8,0xd9,0xda,0xe1,0xe2,0xe3,0xe4,0xe5,0xe6,0xe7,0xe8,0xe9,0xea,0xf1,0xf2,0xf3,0xf4,0xf5,0xf6,0xf7,0xf8,0xf9,0xfa];
+function huffCodes(bits,vals){const code=new Uint16Array(256),ln=new Uint8Array(256);let c=0,k=0;
+  for(let l=1;l<=16;l++){for(let i=0;i<bits[l-1];i++){code[vals[k]]=c;ln[vals[k]]=l;c++;k++;}c<<=1;}return{code,ln};}
+let HC_DC=null,HC_AC=null;
+function fdct8(d){
+  for(let p=0;p<64;p+=8)fdct1(d,p,1);
+  for(let p=0;p<8;p++)fdct1(d,p,8);
+}
+function fdct1(d,p,s){
+  const a0=d[p],a1=d[p+s],a2=d[p+2*s],a3=d[p+3*s],a4=d[p+4*s],a5=d[p+5*s],a6=d[p+6*s],a7=d[p+7*s];
+  const t0=a0+a7,t7=a0-a7,t1=a1+a6,t6=a1-a6,t2=a2+a5,t5=a2-a5,t3=a3+a4,t4=a3-a4;
+  let t10=t0+t3,t13=t0-t3,t11=t1+t2,t12=t1-t2;
+  d[p]=t10+t11;d[p+4*s]=t10-t11;const z1=(t12+t13)*0.707106781;d[p+2*s]=t13+z1;d[p+6*s]=t13-z1;
+  t10=t4+t5;t11=t5+t6;t12=t6+t7;
+  const z5=(t10-t12)*0.382683433,z2=0.5411961*t10+z5,z4=1.306562965*t12+z5,z3=t11*0.707106781,z11=t7+z3,z13=t7-z3;
+  d[p+5*s]=z13+z2;d[p+3*s]=z13-z2;d[p+s]=z11+z4;d[p+7*s]=z11-z4;
+}
+// 4成分（CMYK）の基本形式 JPEG を書き出す。値は読み込んだときのまま（反転などはしない）
+function encodeJpegCMYK(px,w,h,quality,adobe){
+  if(!HC_DC){HC_DC=huffCodes(DC_BITS,DC_VALS);HC_AC=huffCodes(AC_BITS,AC_VALS);}
+  const Q=Math.max(1,Math.min(100,quality)),sc=Q<50?5000/Q:200-2*Q;
+  const qt=new Uint8Array(64),fd=new Float32Array(64);
+  for(let i=0;i<64;i++){qt[i]=Math.max(1,Math.min(255,Math.floor((STD_Q[i]*sc+50)/100)));fd[i]=1/(qt[i]*AAN[i>>3]*AAN[i&7]*8);}
+  let buf=new Uint8Array(Math.max(65536,(w*h)>>1)),p=0;
+  const need=n=>{if(p+n>buf.length){let nl=buf.length*2;while(nl<p+n)nl*=2;const b=new Uint8Array(nl);b.set(buf.subarray(0,p));buf=b;}};
+  const bytes=a=>{need(a.length);for(const x of a)buf[p++]=x;};
+  const w16=v=>[(v>>8)&255,v&255];
+  bytes([0xFF,0xD8]);
+  if(adobe)bytes([0xFF,0xEE,0,14,0x41,0x64,0x6F,0x62,0x65,0,100,0,0,0,0,0]);
+  const dq=[0xFF,0xDB,0,67,0];for(let k=0;k<64;k++)dq.push(qt[ZZ[k]]);bytes(dq);
+  bytes([0xFF,0xC0,0,20,8,...w16(h),...w16(w),4,1,0x11,0,2,0x11,0,3,0x11,0,4,0x11,0]);
+  bytes([0xFF,0xC4,0,210,0x00,...DC_BITS,...DC_VALS,0x10,...AC_BITS,...AC_VALS]);
+  bytes([0xFF,0xDA,0,14,4,1,0,2,0,3,0,4,0,0,63,0]);
+  let acc=0,nb=0;
+  const put=(code,len)=>{acc=(acc<<len)|code;nb+=len;while(nb>=8){nb-=8;const b=(acc>>>nb)&255;need(2);buf[p++]=b;if(b===255)buf[p++]=0;}acc&=(1<<nb)-1;};
+  const bits=v=>v===0?0:32-Math.clz32(v<0?-v:v);
+  const blk=new Float32Array(64),pred=[0,0,0,0],DC=HC_DC,AC=HC_AC,qz=new Int32Array(64);
+  const bw=Math.ceil(w/8),bhh=Math.ceil(h/8);
+  for(let by=0;by<bhh;by++){
+    for(let bx=0;bx<bw;bx++){
+      const inner=bx*8+8<=w&&by*8+8<=h;
+      for(let c=0;c<4;c++){
+        for(let y=0;y<8;y++){const sy=inner?by*8+y:Math.min(h-1,by*8+y);
+          if(inner){let o=(sy*w+bx*8)*4+c;for(let x=0;x<8;x++,o+=4)blk[y*8+x]=px[o]-128;}
+          else for(let x=0;x<8;x++){const sx=Math.min(w-1,bx*8+x);blk[y*8+x]=px[(sy*w+sx)*4+c]-128;}}
+        fdct8(blk);
+        for(let k=0;k<64;k++){const i=ZZ[k];qz[k]=Math.round(blk[i]*fd[i]);}
+        const diff=qz[0]-pred[c];pred[c]=qz[0];const nd=bits(diff);
+        put(DC.code[nd],DC.ln[nd]);if(nd)put(diff<0?diff+(1<<nd)-1:diff,nd);
+        let run=0;
+        for(let k=1;k<64;k++){const v=qz[k];if(v===0){run++;continue;}
+          while(run>15){put(AC.code[0xF0],AC.ln[0xF0]);run-=16;}
+          const n=bits(v),s=(run<<4)|n;put(AC.code[s],AC.ln[s]);put(v<0?v+(1<<n)-1:v,n);run=0;}
+        if(run)put(AC.code[0],AC.ln[0]);
+      }
+    }
+  }
+  if(nb)put((1<<(8-nb))-1,8-nb);
+  bytes([0xFF,0xD9]);
+  return buf.slice(0,p);
+}
+function areaWeights(sn,dn){
+  const r=sn/dn,idx=[],w=[],start=new Int32Array(dn+1);
+  for(let o=0;o<dn;o++){start[o]=idx.length;const a=o*r,b=(o+1)*r;
+    for(let i=Math.floor(a);i<b&&i<sn;i++){const ww=(Math.min(b,i+1)-Math.max(a,i))/r;if(ww>1e-7){idx.push(i);w.push(ww);}}}
+  start[dn]=idx.length;return{idx:Int32Array.from(idx),w:Float32Array.from(w),start};
+}
+// 面積平均による縮小（成分数 nc のまま）
+function resizeArea(src,sw,sh,dw,dh,nc){
+  const Hw=areaWeights(sw,dw),Vw=areaWeights(sh,dh),out=new Uint8ClampedArray(dw*dh*nc),acc=new Float32Array(dw*nc),cache=new Map();
+  const hrow=y=>{let r=cache.get(y);if(r)return r;r=new Float32Array(dw*nc);const base=y*sw*nc;
+    for(let o=0;o<dw;o++){const ob=o*nc;for(let j=Hw.start[o];j<Hw.start[o+1];j++){const si=base+Hw.idx[j]*nc,ww=Hw.w[j];for(let c=0;c<nc;c++)r[ob+c]+=src[si+c]*ww;}}
+    cache.set(y,r);return r;};
+  for(let oy=0;oy<dh;oy++){acc.fill(0);
+    for(let j=Vw.start[oy];j<Vw.start[oy+1];j++){const r=hrow(Vw.idx[j]),ww=Vw.w[j];for(let k=0;k<acc.length;k++)acc[k]+=r[k]*ww;}
+    const nextFirst=oy+1<dh?Vw.idx[Vw.start[oy+1]]:sh;for(const k of cache.keys())if(k<nextFirst)cache.delete(k);
+    out.set(acc,oy*dw*nc);}
+  return out;
+}
+// 表示用の簡易変換（色は目安）
+function cmykToCanvas(px,w,h,inv,maxPx){
+  let d=px,cw=w,ch=h;
+  if(maxPx&&w*h>maxPx){const s=Math.sqrt(maxPx/(w*h));cw=Math.max(1,Math.round(w*s));ch=Math.max(1,Math.round(h*s));d=resizeArea(px,w,h,cw,ch,4);}
+  const c=mkCanvas(cw,ch),x=c.getContext('2d'),id=x.createImageData(cw,ch),o=id.data;
+  for(let i=0,j=0;i<d.length;i+=4,j+=4){let C=d[i],M=d[i+1],Y=d[i+2],K=d[i+3];if(inv){C=255-C;M=255-M;Y=255-Y;K=255-K;}
+    const k=(255-K)/255;o[j]=(255-C)*k;o[j+1]=(255-M)*k;o[j+2]=(255-Y)*k;o[j+3]=255;}
+  x.putImageData(id,0,0);return c;
+}
+function dctParms(doc,st){const fl=filtersOf(doc,st.dict);const f=fl[fl.length-1];if(f&&f.parms instanceof PDict){const v=doc.resolve(f.parms.get('ColorTransform'));if(typeof v==='number')return v;}return null;}
+async function decodeSourceCMYK(doc,info){
+  const st=doc.get(info.num);const{data,codec}=decodeStream(doc,st,true);
+  if(codec==='DCTDecode'){const j=decodeJpeg(data,dctParms(doc,st));
+    if(j.nc!==4)throw new Error('4成分ではないJPEG');if(j.w!==info.w||j.h!==info.h)throw new Error('寸法が一致しない');
+    return{w:j.w,h:j.h,data:j.data,adobe:j.adobe};}
+  const n=info.w*info.h*4,px=new Uint8Array(n);px.set(data.subarray(0,Math.min(n,data.length)));
+  return{w:info.w,h:info.h,data:px,adobe:false};
+}
+async function encodeLevelsCMYK(src,info,cap,check){
+  const memo=new Map(),levels=[];
+  for(const L of LADDER){
+    check();
+    let s=L.f;if(cap)s=Math.min(s,cap/Math.max(info.w,info.h));s=Math.min(s,1);
+    const dw=Math.max(1,Math.round(info.w*s)),dh=Math.max(1,Math.round(info.h*s));
+    const key=dw+'x'+dh+'@'+L.q;let r=memo.get(key);
+    if(!r){const pxs=(dw===src.w&&dh===src.h)?src.data:resizeArea(src.data,src.w,src.h,dw,dh,4);
+      const bytes=encodeJpegCMYK(pxs,dw,dh,Math.round(L.q*100),src.adobe);
+      const keep=bytes.length<info.orig;r={size:bytes.length,w:dw,h:dh,blob:null,bytes:keep?bytes:null};memo.set(key,r);await tick();}
+    levels.push(r);
+  }
+  return levels;
+}
+
+/* =====================================================================
+   7. サイズ合わせ・分割
+   ===================================================================== */
+const S={file:null,doc:null,pages:[],allPages:null,tree:null,images:[],enc:new Map(),
+  B0:0,ratio:.4,lossless:new Map(),id:null,version:'1.5',origSize:0,
+  opt:{removeMeta:true,removeEdit:true,cap:0},busy:false,cancel:false,pageSets:null,objLen:new Map(),
+  last:null,lastLevel:null,lastUrls:[]};
+function checkCancel(){if(S.cancel)throw new CancelError('中止しました');}
+function makePlan(pageIdx,split,repl,noRoot){
+  const doc=S.doc;let rootDict=null;
+  if(!noRoot){const root=doc.resolve(doc.trailer.get('Root'));rootDict=root.clone();rootDict.set('Pages',PAGES_REF);rootDict.set('Type',N('Catalog'));
+    if(S.opt.removeMeta)rootDict.del('Metadata');
+    if(S.opt.removeEdit)rootDict.del('PieceInfo');
+    if(split)for(const k of ['Outlines','Dests','Names','StructTreeRoot','MarkInfo','AcroForm','OpenAction','PageLabels','Threads','AA','Collection','PageMode','Legal','Perms','SpiderInfo'])rootDict.del(k);}
+  const ti=doc.trailer.get('Info');
+  const infoRef=(!noRoot&&!S.opt.removeMeta&&ti instanceof PRef)?ti:null;
+  const pageDicts=new Map(),pageNums=[];
+  for(const i of pageIdx){const pg=S.pages[i];const d0=doc.get(pg.num);const d=d0 instanceof PDict?d0.clone():new PDict();
+    for(const k of INHERIT)if(!d.has(k)&&pg.inh[k]!==undefined)d.set(k,pg.inh[k]);
+    if(!d.has('MediaBox'))d.set('MediaBox',[0,0,612,792]);
+    if(!d.has('Resources'))d.set('Resources',new PDict());
+    d.set('Parent',PAGES_REF);d.set('Type',N('Page'));
+    if(S.opt.removeEdit)d.del('Thumb');
+    if(split)d.del('B');
+    pageDicts.set(pg.num,d);pageNums.push(pg.num);}
+  return{rootDict,infoRef,pageNums,pageDicts,allPages:S.allPages,tree:S.tree,repl:repl||new Map(),
+    drop:S.opt.removeEdit?new Set(['PieceInfo']):new Set(),lossless:S.lossless,id:S.id,version:S.version};
+}
+function chosen(img,lv){
+  if(lv<0||img.protect||!img.eligible)return null;
+  const e=S.enc.get(img.num);if(!e||!e.levels)return null;
+  const r=e.levels[lv];return r&&(r.blob||r.bytes)&&r.size<img.orig?r:null;
+}
+function estimate(lv){let t=S.B0;for(const img of S.images){if(!img.eligible)continue;const r=chosen(img,lv);t+=r?r.size:img.orig;}return t;}
+async function replMap(lv){
+  const m=new Map();
+  for(const img of S.images){const r=chosen(img,lv);if(!r)continue;
+    if(!r.bytes)r.bytes=new Uint8Array(await r.blob.arrayBuffer());
+    const st=S.doc.get(img.num);m.set(img.num,new PStream(makeJpegDict(S.doc,st,img,r.w,r.h),r.bytes));}
+  return m;
+}
+function allIdx(){return S.pages.map((_,i)=>i);}
+async function computeB0(){
+  const m=new Map();
+  for(const img of S.images){if(!img.eligible)continue;const st=S.doc.get(img.num);m.set(img.num,new PStream(makeJpegDict(S.doc,st,img,img.w,img.h),new Uint8Array(0)));}
+  const r=await writePdf(S.doc,makePlan(allIdx(),false,m),checkCancel);
+  S.B0=r.size;S.ratio=r.raw?Math.max(.12,r.comp/r.raw):.4;
+}
+function estimateLevelFor(target){
+  const hasImg=S.images.some(i=>i.eligible&&!i.protect);
+  for(let lv=-1;lv<(hasImg?LADDER.length:0);lv++)if(estimate(lv)<=target)return lv;
+  return null;
+}
+async function runSingle(target,prog){
+  let lv=estimateLevelFor(target);let reached=true;
+  const tryLv=async l=>{prog('ファイルを組み立てています…（'+levelName(l)+'）');const m=await replMap(l);return writePdf(S.doc,makePlan(allIdx(),false,m),checkCancel);};
+  const hasImg=S.images.some(i=>i.eligible&&!i.protect);
+  if(lv===null){reached=false;lv=hasImg?LADDER.length-1:-1;}
+  let res=await tryLv(lv);
+  while(reached&&res.size>target){
+    if(lv>=LADDER.length-1){reached=false;break;}
+    lv++;res=await tryLv(lv);
+  }
+  if(res.size>target)reached=false;
+  return{reached,level:lv,res};
+}
+function objCost(n,repl){
+  const r=repl.get(n);if(r)return r.data.length+260;
+  const v=S.doc.get(n);
+  if(v instanceof PStream){const c=S.lossless.get(n);return (c?c.length:v.data.length)+120;}
+  let L=S.objLen.get(n);
+  if(L===undefined){L=serVal(v,{mapRef:()=>99999,drop:null}).length;S.objLen.set(n,L);}
+  return L*S.ratio*1.15+12;
+}
+/* 区切りの手がかり：しおり（目次）の章・ページ番号ラベル */
+function pdfText(v){
+  if(!(v instanceof PStr))return '';const b=v.b;
+  if(b[0]===0xFE&&b[1]===0xFF){let s='';for(let i=2;i+1<b.length;i+=2)s+=String.fromCharCode((b[i]<<8)|b[i+1]);return s;}
+  if(b[0]===0xEF&&b[1]===0xBB&&b[2]===0xBF){try{return new TextDecoder('utf-8').decode(b.subarray(3));}catch(e){}}
+  return latin1(b,0,b.length);
+}
+function sameBytes(a,b){if(a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true;}
+function nameTreeFind(doc,node,key,depth){
+  node=doc.resolve(node);if(!(node instanceof PDict)||depth>32)return null;
+  const names=doc.resolve(node.get('Names'));
+  if(Array.isArray(names))for(let i=0;i+1<names.length;i+=2){const k=doc.resolve(names[i]);if(k instanceof PStr&&sameBytes(k.b,key))return names[i+1];}
+  const kids=doc.resolve(node.get('Kids'));
+  if(Array.isArray(kids))for(const k of kids){const r=nameTreeFind(doc,k,key,depth+1);if(r!=null)return r;}
+  return null;
+}
+function numberTreeEach(doc,node,fn,depth){
+  node=doc.resolve(node);if(!(node instanceof PDict)||depth>32)return;
+  const nums=doc.resolve(node.get('Nums'));
+  if(Array.isArray(nums))for(let i=0;i+1<nums.length;i+=2){const k=doc.resolve(nums[i]);if(typeof k==='number')fn(k,doc.resolve(nums[i+1]));}
+  const kids=doc.resolve(node.get('Kids'));
+  if(Array.isArray(kids))for(const k of kids)numberTreeEach(doc,k,fn,depth+1);
+}
+function destPageIndex(doc,root,item,idxOf){
+  let d=item.get('Dest');
+  if(d==null){const a=doc.resolve(item.get('A'));if(a instanceof PDict){const sn=doc.resolve(a.get('S'));if(sn instanceof PName&&sn.n==='GoTo')d=a.get('D');}}
+  d=doc.resolve(d);
+  if(d instanceof PName){const dd=doc.resolve(root.get('Dests'));d=dd instanceof PDict?doc.resolve(dd.get(d.n)):null;}
+  else if(d instanceof PStr){const nm=doc.resolve(root.get('Names'));d=nm instanceof PDict?doc.resolve(nameTreeFind(doc,nm.get('Dests'),d.b,0)):null;}
+  if(d instanceof PDict)d=doc.resolve(d.get('D'));
+  if(!Array.isArray(d)||!d.length)return null;
+  const t=d[0];if(t instanceof PRef){const i=idxOf.get(t.num);return i===undefined?null:i;}
+  return null;
+}
+function findCues(){
+  const doc=S.doc,root=doc.resolve(doc.trailer.get('Root')),idxOf=new Map(S.pages.map((p,i)=>[p.num,i]));
+  const chapters=new Map(),labels=new Map();
+  try{const ol=doc.resolve(root.get('Outlines'));let it=ol instanceof PDict?ol.get('First'):null;const seen=new Set();
+    while(it instanceof PRef&&!seen.has(it.num)&&seen.size<5000){seen.add(it.num);const d=doc.get(it.num);if(!(d instanceof PDict))break;
+      const pi=destPageIndex(doc,root,d,idxOf);if(pi!=null&&pi>0&&!chapters.has(pi))chapters.set(pi,pdfText(doc.resolve(d.get('Title'))).trim());
+      it=d.get('Next');}}catch(e){}
+  try{numberTreeEach(doc,root.get('PageLabels'),(k,v)=>{if(k>0&&k<S.pages.length)labels.set(k,true);},0);}catch(e){}
+  return{chapters,labels};
+}
+function cueSettings(){return{chapter:$('cueChapter').checked,label:$('cueLabel').checked,spread:$('cueSpread').checked};}
+// 区切りの優先度（次のファイルが b 番目＝0始まりのページから始まる場合）
+function breakPrio(b,cues){
+  if(cues.chapter&&S.cues.chapters.has(b))return 3;
+  if(cues.label&&S.cues.labels.has(b))return 2;
+  if(cues.spread&&b%2===0)return 1;
+  return 0;
+}
+function breakReason(b,p){
+  if(p===3){const t=S.cues.chapters.get(b);return 'しおりの章の始まり'+(t?'「'+t+'」':'')+'の前';}
+  if(p===2)return 'ページ番号の区切りの前';
+  if(p===1)return '見開きの区切り';
+  return 'ページの区切り（ほかに区切りの候補がないため）';
+}
+async function runSplit(limit,lv,cues,prog){
+  const repl=await replMap(lv);
+  const base=planObjects(S.doc,makePlan([],true,repl)).order;
+  const baseSet=new Set(base);let baseCost=2500;for(const n of base)baseCost+=objCost(n,repl);
+  const n=S.pages.length,parts=[];let i=0;
+  while(i<n){
+    checkCancel();
+    // 見積もりで、上限に収まる最大のページ範囲を求める
+    const set=new Set(baseSet);let cost=baseCost,j=i;
+    while(j<n){let add=120;const nw=[];
+      for(const x of S.pageSets[j])if(!set.has(x)){add+=objCost(x,repl);nw.push(x);}
+      if(j>i&&cost+add>limit)break;
+      for(const x of nw)set.add(x);cost+=add;j++;
+      if(cost>limit)break;}
+    let maxEnd=j;
+    for(;;){
+      // 範囲内で優先度の最も高い区切りのうち、いちばん後ろを選ぶ（残りが全部収まるなら最後まで）
+      let b=n,bp=-1;
+      if(maxEnd<n){b=i+1;for(let c=i+1;c<=maxEnd;c++){const pr=breakPrio(c,cues);if(pr>=bp){bp=pr;b=c;}}}
+      prog('分割ファイル '+(parts.length+1)+' を組み立てています…（'+(i+1)+'〜'+b+'ページ）');
+      const idx=[];for(let k=i;k<b;k++)idx.push(k);
+      const res=await writePdf(S.doc,makePlan(idx,true,repl),checkCancel);
+      if(res.size<=limit){parts.push({from:i+1,to:b,res,reason:b<n?breakReason(b,breakPrio(b,cues)):''});i=b;break;}
+      if(b-1===i)return{error:(i+1)+'ページ目だけで '+fmtSize(res.size)+' あり、上限を超えます。画質を下げるか、画像の長辺の上限を小さくしてください。',parts};
+      maxEnd=Math.min(b-1,i+Math.max(1,Math.floor((b-i)*limit/res.size)));
+    }
+  }
+  return{parts};
+}
+
+/* =====================================================================
+   8. 画面
+   ===================================================================== */
+const $=id=>document.getElementById(id);
+function fmtSize(b){if(b<100000)return (b/1000).toFixed(1)+'KB';return (b/1e6).toFixed(2)+'MB';}
+function fmtBytes(b){return b.toLocaleString('ja-JP')+'バイト';}
+function levelName(lv){if(lv===null||lv===undefined)return '';if(lv<0)return '画像は再圧縮なし';const L=LADDER[lv];
+  return '画質'+Math.round(L.q*100)+'%・寸法'+Math.round(L.f*100)+'%'+(S.opt.cap?'（長辺'+S.opt.cap+'px以下）':'');}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function setProg(box,frac,text){box.hidden=false;box.querySelector('i').style.width=Math.round(Math.max(0,Math.min(1,frac))*100)+'%';box.querySelector('.ptext').textContent=text;}
+function status(msg,err){const s=$('loadStatus');s.textContent=msg;s.className='status'+(err?' err':'');}
+function mode(){return document.querySelector('input[name=mode]:checked').value;}
+function targetBytes(){const v=parseFloat(String($('targetMB').value).replace(/[^\d.]/g,''));return isFinite(v)&&v>0?Math.floor(v*1e6):null;}
+function setBusy(b){S.busy=b;$('runBtn').disabled=b;$('fileIn').disabled=b;
+  document.querySelectorAll('#secSet input,#secSet select,#secSet button,#secImg input').forEach(e=>e.disabled=b);}
+
+/* プリセット（この端末のブラウザに保存） */
+const PKEY='pdf-hakari:presets';
+function loadPresets(){try{const v=JSON.parse(localStorage.getItem(PKEY));if(Array.isArray(v)&&v.every(x=>typeof x==='number'&&x>0))return v;}catch(e){}return [10];}
+function savePresets(p){try{localStorage.setItem(PKEY,JSON.stringify(p));}catch(e){}}
+function renderPresets(){
+  const p=loadPresets(),box=$('presets');box.innerHTML='';const cur=parseFloat($('targetMB').value);
+  for(const v of p){const chip=document.createElement('span');chip.className='chip'+(v===cur?' on':'');
+    const b=document.createElement('button');b.type='button';b.textContent=v+'MB';b.onclick=()=>{$('targetMB').value=v;renderPresets();onSettingsChanged();};
+    const del=document.createElement('button');del.type='button';del.className='del';del.textContent='×';del.setAttribute('aria-label',v+'MBのプリセットを削除');
+    del.onclick=()=>{savePresets(loadPresets().filter(x=>x!==v));renderPresets();};
+    chip.append(b,del);box.append(chip);}
+}
+$('addPreset').onclick=()=>{const v=parseFloat($('targetMB').value);if(!(v>0))return;const p=loadPresets();if(!p.includes(v)){p.push(v);p.sort((a,b)=>a-b);savePresets(p);}renderPresets();};
+
+/* ファイルの読み込みと分析 */
+const drop=$('drop');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&!S.busy)openFile(f);});
+$('fileIn').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)openFile(f);});
+
+async function openFile(file){
+  S.cancel=false;setBusy(true);clearResult();
+  for(const id of ['secDiag','secSet','secImg','secRun'])$(id).hidden=true;
+  const pb=$('loadProg');status('');
+  try{
+    setProg(pb,0,'読み込んでいます…');await tick();
+    const buf=new Uint8Array(await file.arrayBuffer());
+    const head=latin1(buf,0,Math.min(1024,buf.length));const m=head.match(/%PDF-(\d\.\d)/);
+    if(!m)throw new UserError('PDFファイルではないようです（先頭に「%PDF-」が見つかりません）。');
+    setProg(pb,.02,'構造を調べています…');await tick();
+    const doc=new PdfDoc(buf);
+    const{pages,tree}=collectPages(doc);
+    if(!pages.length)throw new UserError('ページが見つかりませんでした。');
+    let ver=parseFloat(m[1]);const root=doc.resolve(doc.trailer.get('Root'));const cv=doc.resolve(root.get('Version'));
+    if(cv instanceof PName)ver=Math.max(ver,parseFloat(cv.n)||0);
+    const idA=doc.resolve(doc.trailer.get('ID'));
+    let id;if(Array.isArray(idA)&&idA.length===2&&idA[0] instanceof PStr&&idA[1] instanceof PStr)id=[idA[0].b,idA[1].b];
+    else{const r=new Uint8Array(16);crypto.getRandomValues(r);id=[r,r];}
+    Object.assign(S,{file,doc,pages,tree,allPages:new Set(pages.map(p=>p.num)),version:Math.max(1.5,ver).toFixed(1),id,origSize:buf.length,
+      enc:new Map(),lossless:new Map(),objLen:new Map(),images:[],last:null,lastLevel:null});
+    S.opt.cap=+$('cap').value;S.opt.removeMeta=$('optMeta').checked;S.opt.removeEdit=$('optEdit').checked;
+    await rebuild(pb);
+    S.cues=findCues();
+    $('cueChapterN').textContent=S.cues.chapters.size?'（このPDFでは '+S.cues.chapters.size+'か所）':'（このPDFにはありません）';
+    $('cueLabelN').textContent=S.cues.labels.size?'（このPDFでは '+S.cues.labels.size+'か所）':'（このPDFにはありません）';
+    pb.hidden=true;status('読み込みました。');
+    renderDiag();renderPresets();onSettingsChanged();
+    for(const id of ['secDiag','secSet','secImg','secRun'])$(id).hidden=false;
+    if(!S.images.length)$('secImg').hidden=true;
+  }catch(e){pb.hidden=true;showError(e,$('loadStatus'));S.doc=null;}
+  finally{setBusy(false);}
+}
+// 構造の調べ直し（設定変更でも呼ぶ）
+async function rebuild(pb){
+  const doc=S.doc;const prot=new Map(S.images.map(i=>[i.num,i.protect]));
+  const whole=planObjects(doc,makePlan(allIdx(),false,new Map()));
+  const masks=new Set(),imgs=[];
+  for(const n of whole.order){const v=doc.get(n);if(v instanceof PStream&&isImageDict(v.dict)){
+    const sm=v.dict.get('SMask');if(sm instanceof PRef)masks.add(sm.num);const mk=v.dict.get('Mask');if(mk instanceof PRef)masks.add(mk.num);imgs.push(n);}}
+  S.images=imgs.map(n=>analyzeImage(doc,n,doc.get(n),masks));
+  for(const img of S.images)img.protect=!!prot.get(img.num);
+  // ページごとの到達範囲（分割と「使用ページ」の表示に使う）
+  S.pageSets=[];const byNum=new Map(S.images.map(i=>[i.num,i]));
+  for(let i=0;i<S.pages.length;i++){
+    if(i%50===0){setProg(pb,.05+.1*i/S.pages.length,'ページを調べています…（'+(i+1)+'/'+S.pages.length+'）');await tick();checkCancel();}
+    const o=planObjects(doc,makePlan([i],true,null,true)).order;S.pageSets.push(o);
+    for(const n of o){const im=byNum.get(n);if(im)im.pages.push(i+1);}}
+  await encodeAll(pb);
+  setProg(pb,.97,'仕上げの計算をしています…');await tick();
+  await computeB0();
+}
+async function encodeAll(pb){
+  const list=S.images.filter(i=>i.eligible);let k=0;
+  for(const img of list){
+    checkCancel();k++;
+    setProg(pb,.15+.8*(k-1)/Math.max(1,list.length),'画像を計算しています…（'+k+'/'+list.length+'）');
+    let e=S.enc.get(img.num);
+    if(e&&e.cap===S.opt.cap&&e.levels)continue;
+    if(!e){e={};S.enc.set(img.num,e);}
+    let src=null;
+    try{
+      if(img.cs.kind==='cmyk'){
+        const t0=performance.now();const sc=await decodeSourceCMYK(S.doc,img);await tick();
+        if(!e.thumb){const tc=cmykToCanvas(sc.data,sc.w,sc.h,img.inv,60000);e.thumb=thumbOf(tc);freeCanvas(tc);}
+        e.levels=await encodeLevelsCMYK(sc,img,S.opt.cap,checkCancel);e.cap=S.opt.cap;e.ms=Math.round(performance.now()-t0);
+      }else{
+        const d=await decodeSource(S.doc,img);src=d.canvas;e.thumb=e.thumb||thumbOf(src);
+        e.levels=await encodeLevels(src,img,S.opt.cap,checkCancel);e.cap=S.opt.cap;}
+    }
+    catch(err){if(err instanceof CancelError)throw err;img.eligible=false;img.reason='読み込めない画像（'+(err.message||'不明')+'）';e.levels=null;}
+    finally{freeCanvas(src);}
+    await tick();
+  }
+  // 対象外の JPEG 画像も、見分けやすいように縮小表示を作る
+  for(const img of S.images){if(img.eligible)continue;let e=S.enc.get(img.num);if(e&&e.thumb!==undefined)continue;
+    if(!e){e={};S.enc.set(img.num,e);}e.thumb=null;
+    try{const st=S.doc.get(img.num);const r=decodeStream(S.doc,st,true);
+      if(r.codec==='DCTDecode'&&img.w*img.h<=MAX_PX){const bmp=await bitmapFromJpeg(r.data);const c=mkCanvas(bmp.width,bmp.height);c.getContext('2d').drawImage(bmp,0,0);if(bmp.close)bmp.close();e.thumb=thumbOf(c);freeCanvas(c);}}
+    catch(err){}}
+}
+function renderDiag(){
+  $('dName').textContent=S.file.name;
+  $('dSize').textContent=fmtSize(S.origSize)+'（'+fmtBytes(S.origSize)+'）';
+  $('dPages').textContent=S.pages.length+'ページ';
+  const el=S.images.filter(i=>i.eligible),ne=S.images.filter(i=>!i.eligible);
+  $('dImgs').textContent=S.images.length+'点（圧縮できる '+el.length+'点）';
+  const a=el.reduce((s,i)=>s+i.orig,0),b=ne.reduce((s,i)=>s+i.orig,0),c=Math.max(0,S.origSize-a-b);const tot=a+b+c||1;
+  $('dBar').innerHTML='<i style="width:'+(a/tot*100)+'%;background:var(--img1)"></i><i style="width:'+(b/tot*100)+'%;background:var(--img2)"></i><i style="width:'+(c/tot*100)+'%;background:var(--other)"></i>';
+  $('dLegend').innerHTML='<li><b style="background:var(--img1)"></b>画像（圧縮できる） '+fmtSize(a)+'</li><li><b style="background:var(--img2)"></b>画像（そのまま残す） '+fmtSize(b)+'</li><li><b style="background:var(--other)"></b>文字・フォント・その他 '+fmtSize(c)+'</li>';
+  const mn=estimate(LADDER.length-1);
+  $('dPredict').innerHTML='この方式で小さくできるのは、おおよそ <b>'+fmtSize(mn)+'</b> まで（元の '+Math.max(1,Math.round(mn/S.origSize*100))+'%）です。'+
+    (mn*10>S.origSize?'<br>元の1/10（'+fmtSize(S.origSize/10)+'）までは届かない見込みです。':'');
+  const notes=[];
+  if(S.doc.repaired)notes.push('ファイルの構造が一部壊れていたため、修復して読み込みました。仕上がりを確認してください。');
+  const nf=ne.filter(i=>!/小さい画像/.test(i.reason));
+  if(nf.length)notes.push('圧縮の対象外として元のまま残す画像が '+nf.length+'点あります（理由は画像の一覧を参照）。');
+  const nCmyk=el.filter(i=>i.cs&&i.cs.kind==='cmyk').length;
+  if(nCmyk)notes.push('CMYK画像が '+nCmyk+'点あります。色空間を変えずに圧縮します（一覧や比較画面の色は目安です）。');
+  if(typeof CompressionStream==='undefined')notes.push('このブラウザは標準の圧縮機能に対応していないため、文字などの部分を圧縮せずに書き出します（サイズが大きくなります）。');
+  $('dNotes').innerHTML=notes.map(n=>'<li>'+esc(n)+'</li>').join('');
+}
+function viewLevel(){
+  if(mode()==='split')return +$('splitQ').value;
+  const t=targetBytes();if(!t)return null;const lv=estimateLevelFor(t);return lv===null?LADDER.length-1:lv;
+}
+function renderImages(){
+  const box=$('imgList');box.innerHTML='';
+  const lv=viewLevel();const usedLast=S.lastLevel!==null&&S.last;
+  const sorted=S.images.slice().sort((a,b)=>b.orig-a.orig);
+  sorted.forEach((img,i)=>{
+    const e=S.enc.get(img.num)||{};const div=document.createElement('div');div.className='img';
+    const pg=img.pages.length?'（'+img.pages.slice(0,3).map(p=>'p.'+p).join('・')+(img.pages.length>3?' ほか':'')+'）':'';
+    let line='';
+    if(img.eligible){
+      const show=(l,label)=>{const r=chosen(img,l);return label+'：'+(img.protect?'元のまま（画質を守る）':r?r.w+'×'+r.h+'px・'+fmtSize(r.size):'元のまま（再圧縮しても小さくならないため）');};
+      if(lv!==null)line+='<div class="r">'+esc(show(lv,'予定'))+'</div>';
+      if(usedLast)line+='<div class="r">'+esc(show(S.lastLevel,'結果'))+'</div>';
+    }else line='<div class="why">そのまま残す：'+esc(img.reason)+'</div>';
+    div.innerHTML=(e.thumb?'<img class="thumb" alt="" src="'+e.thumb+'">':'<div class="ph">表示できません</div>')+
+      '<div class="meta"><div class="t">画像'+(i+1)+esc(pg)+'</div><div class="s">'+img.w+'×'+img.h+'px・'+fmtSize(img.orig)+'</div>'+line+'</div>';
+    if(img.eligible){
+      const act=document.createElement('div');act.className='act';
+      const lab=document.createElement('label');lab.className='chk';lab.innerHTML='<input type="checkbox"'+(img.protect?' checked':'')+'> <span>画質を守る</span>';
+      lab.querySelector('input').onchange=ev=>{img.protect=ev.target.checked;onSettingsChanged();};
+      const bt=document.createElement('button');bt.type='button';bt.className='secondary';bt.textContent='比べる';bt.onclick=()=>openCompare(img,i+1);
+      act.append(lab,bt);div.append(act);}
+    box.append(div);
+  });
+}
+function onSettingsChanged(){
+  if(!S.doc)return;
+  const sp=mode()==='split';
+  $('targetLabel').textContent=sp?'1ファイルあたりの上限':'目標サイズ';$('splitQField').hidden=!sp;$('cueField').hidden=!sp;$('runBtn').textContent=sp?'分割する':'圧縮する';
+  const t=targetBytes();let msg='';
+  if(!t)msg='目標サイズを数字で入力してください。';
+  else if(!sp){const lv=estimateLevelFor(t);
+    msg=lv===null?'見込み：この目標には届きません（最小でおおよそ '+fmtSize(estimate(LADDER.length-1))+'）。「ページで分割する」も検討してください。'
+      :'見込み：おおよそ '+fmtSize(estimate(lv))+'（'+levelName(lv)+'）';}
+  else{const lv=+$('splitQ').value;msg='見込み：全体でおおよそ '+fmtSize(estimate(lv))+' を、上限 '+fmtSize(t)+' 以下に分けます。';}
+  $('estLine').textContent=msg;
+  renderPresets();renderImages();
+}
+['targetMB'].forEach(id=>$(id).addEventListener('input',onSettingsChanged));
+document.querySelectorAll('input[name=mode]').forEach(r=>r.addEventListener('change',onSettingsChanged));
+$('splitQ').addEventListener('change',onSettingsChanged);
+async function heavyChange(fn){
+  if(!S.doc||S.busy)return;S.cancel=false;setBusy(true);clearResult();const pb=$('loadProg');
+  try{fn();await rebuild(pb);pb.hidden=true;renderDiag();onSettingsChanged();}
+  catch(e){pb.hidden=true;showError(e,$('loadStatus'));}
+  finally{setBusy(false);}
+}
+$('cap').addEventListener('change',()=>heavyChange(()=>{S.opt.cap=+$('cap').value;}));
+$('optMeta').addEventListener('change',()=>heavyChange(()=>{S.opt.removeMeta=$('optMeta').checked;}));
+$('optEdit').addEventListener('change',()=>heavyChange(()=>{S.opt.removeEdit=$('optEdit').checked;}));
+
+/* 実行 */
+function clearResult(){$('result').innerHTML='';for(const u of S.lastUrls)URL.revokeObjectURL(u);S.lastUrls=[];S.last=null;S.lastLevel=null;}
+function baseName(){return S.file.name.replace(/\.pdf$/i,'');}
+function dlButton(blob,name){const u=URL.createObjectURL(blob);S.lastUrls.push(u);const a=document.createElement('a');a.href=u;a.download=name;a.className='primary';a.style.textDecoration='none';a.style.display='inline-block';a.textContent='ダウンロード';return a;}
+$('runBtn').onclick=async()=>{
+  if(!S.doc||S.busy)return;const t=targetBytes();if(!t){$('estLine').textContent='目標サイズを数字で入力してください。';return;}
+  S.cancel=false;setBusy(true);clearResult();$('cancelBtn').hidden=false;const pb=$('runProg');
+  const prog=msg=>setProg(pb,.5,msg);const out=$('result');
+  try{
+    const mb=String(parseFloat($('targetMB').value));
+    if(mode()==='single'){
+      const r=await runSingle(t,prog);S.last=r;S.lastLevel=r.level;
+      const div=document.createElement('div');div.className='res '+(r.reached?'ok':'ng');
+      const name=baseName()+(r.reached?'_'+mb+'MB':'_圧縮')+'.pdf';
+      const protTot=S.images.filter(i=>i.eligible&&i.protect).reduce((s,i)=>s+i.orig,0);
+      div.innerHTML=(r.reached?'<h3>目標 '+esc(fmtSize(t))+' 以下に収まりました</h3>':'<h3>目標には届きませんでした</h3><p>この方式で作れる最小のファイルを作成しました。目標以下にするには「ページで分割する」を選んでください。</p>'+
+          (protTot?'<p>「画質を守る」にした画像だけで '+fmtSize(protTot)+' あります。チェックを外すと小さくできる場合があります。</p>':''))+
+        '<p>作成したファイル：'+esc(name)+'</p><p>サイズ：<b>'+fmtSize(r.res.size)+'</b>（'+fmtBytes(r.res.size)+'、元の '+Math.round(r.res.size/S.origSize*100)+'%）</p>'+
+        '<p>画像の扱い：'+esc(levelName(r.level))+'</p>';
+      div.append(dlButton(r.res.blob,name));out.append(div);
+    }else{
+      const lv=+$('splitQ').value;const r=await runSplit(t,lv,cueSettings(),prog);S.last=r;S.lastLevel=lv;
+      const div=document.createElement('div');div.className='res '+(r.error?'ng':'ok');const n=r.parts.length;
+      div.innerHTML=r.error?'<h3>分割できませんでした</h3><p>'+esc(r.error)+'</p>':'<h3>'+esc(fmtSize(t))+' 以下のファイル '+n+'個に分けました</h3><p>画像の扱い：'+esc(levelName(lv))+'</p><p class="hint">分割したファイルには、しおり（目次）・リンク先・フォーム・タグ情報は含まれません。</p>';
+      if(!r.error){const ul=document.createElement('ul');ul.className='parts';
+        r.parts.forEach((p,k)=>{const li=document.createElement('li');const name=baseName()+'_'+mb+'MB_'+(k+1)+'of'+n+'.pdf';
+          li.innerHTML='<span><b>'+(k+1)+'/'+n+'</b>　'+p.from+'〜'+p.to+'ページ　'+fmtSize(p.res.size)+'</span><span class="hint">'+esc(name)+(p.reason?'　次との区切り：'+esc(p.reason):'')+'</span>';
+          li.append(dlButton(p.res.blob,name));ul.append(li);});
+        div.append(ul);}
+      out.append(div);
+    }
+    pb.hidden=true;renderImages();
+  }catch(e){pb.hidden=true;showError(e,out);}
+  finally{$('cancelBtn').hidden=true;setBusy(false);}
+};
+$('cancelBtn').onclick=()=>{S.cancel=true;};
+function showError(e,box){
+  const div=document.createElement('div');div.className='res ng';
+  if(e instanceof CancelError){div.innerHTML='<p>中止しました。</p>';}
+  else if(e instanceof UserError){div.innerHTML='<p>'+esc(e.message)+'</p>';}
+  else{div.innerHTML='<p>処理中に問題が起きました。別のPDFで試すか、ページを再読み込みしてください。</p><details><summary>技術的な情報</summary>'+esc(e&&e.stack||e)+'</details>';}
+  if(box.id==='loadStatus'){box.className='status err';box.innerHTML='';}
+  box.append(div);
+}
+
+/* 比べる */
+let cmpUrls=[];
+async function openCompare(img,no){
+  const dlg=$('cmp');for(const u of cmpUrls)URL.revokeObjectURL(u);cmpUrls=[];
+  $('cmpTitle').textContent='画像'+no+'（'+img.w+'×'+img.h+'px）';$('cmpA').removeAttribute('src');$('cmpB').removeAttribute('src');
+  const lv=S.last&&S.lastLevel!==null?S.lastLevel:viewLevel();
+  const r=lv===null?null:chosen(img,lv);
+  $('cmpBCap').textContent=r?(S.last?'結果':'予定')+'：'+r.w+'×'+r.h+'px・'+fmtSize(r.size):'元のまま残します';
+  $('cmpACap').textContent='元の画像：'+fmtSize(img.orig)+'（読み込み中…）';
+  if(typeof dlg.showModal==='function')dlg.showModal();else dlg.setAttribute('open','');
+  try{
+    let blobA,blobB=null;
+    if(img.cs.kind==='cmyk'){
+      const sc=await decodeSourceCMYK(S.doc,img);const ca=cmykToCanvas(sc.data,sc.w,sc.h,img.inv,MAX_PX);blobA=await toBlob(ca,'image/png');freeCanvas(ca);
+      if(r){const j=decodeJpeg(r.bytes,null);const cb=cmykToCanvas(j.data,j.w,j.h,img.inv,MAX_PX);blobB=await toBlob(cb,'image/png');freeCanvas(cb);}
+    }else{
+      const st=S.doc.get(img.num);const d=decodeStream(S.doc,st,true);
+      if(d.codec==='DCTDecode')blobA=new Blob([d.data],{type:'image/jpeg'});
+      else{const s=await decodeSource(S.doc,img);blobA=await toBlob(s.canvas,'image/png');freeCanvas(s.canvas);}
+      if(r)blobB=r.blob||new Blob([r.bytes],{type:'image/jpeg'});
+    }
+    const note=img.cs.kind==='cmyk'?'（CMYK・表示の色は目安）':'';
+    const ua=URL.createObjectURL(blobA);cmpUrls.push(ua);$('cmpA').src=ua;$('cmpACap').textContent='元の画像：'+fmtSize(img.orig)+note;
+    if(r)$('cmpBCap').textContent+=note;
+    blobB=blobB||blobA;const ub=URL.createObjectURL(blobB);cmpUrls.push(ub);$('cmpB').src=ub;
+  }catch(e){$('cmpACap').textContent='元の画像を表示できませんでした';}
+}
+$('cmpClose').onclick=()=>{const d=$('cmp');if(d.close)d.close();else d.removeAttribute('open');};
+$('cmpActual').onchange=e=>{$('paneA').classList.toggle('actual',e.target.checked);$('paneB').classList.toggle('actual',e.target.checked);};
+// 原寸表示のとき、左右のスクロール位置をそろえる
+let syncing=false;
+for(const [a,b] of [['paneA','paneB'],['paneB','paneA']])$(a).addEventListener('scroll',()=>{
+  if(syncing)return;syncing=true;const A=$(a),B=$(b);
+  const fx=A.scrollLeft/Math.max(1,A.scrollWidth-A.clientWidth),fy=A.scrollTop/Math.max(1,A.scrollHeight-A.clientHeight);
+  B.scrollLeft=fx*(B.scrollWidth-B.clientWidth);B.scrollTop=fy*(B.scrollHeight-B.clientHeight);
+  requestAnimationFrame(()=>{syncing=false;});});
+renderPresets();
+</script>
+</body>
+</html>

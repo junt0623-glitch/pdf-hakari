@@ -57,6 +57,7 @@ button{font:inherit;cursor:pointer}
 .chip button{border:0;background:#fff;color:var(--accent);padding:4px 10px}
 .chip button.del{padding:4px 8px;color:var(--sub);border-left:1px solid #ccd}
 .chip.on button:first-child{background:var(--accent2);color:#fff}
+.gdRow{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-top:10px}
 .link{border:0;background:none;color:var(--accent2);text-decoration:underline;padding:4px 0}
 .primary{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:12px 22px;font-size:1.05rem;font-weight:600}
 .primary:disabled{opacity:.5;cursor:default}
@@ -120,6 +121,10 @@ footer{max-width:880px;margin:0 auto;padding:0 16px 30px;font-size:.8rem;color:v
     <span class="dropSub">1つずつ処理します</span>
     <span class="dropSub">iPhone・iPadでは［ブラウズ］からGoogleドライブも選べます（Googleドライブのアプリが必要）</span>
   </label>
+  <div class="gdRow" id="gdRow" hidden>
+    <button type="button" class="secondary" id="gdBtn">Googleドライブから選ぶ</button>
+    <span class="hint">押したときだけGoogleに接続します。初回はログインと許可が必要です。選んだファイルだけを読み込みます。</span>
+  </div>
   <div class="progress" id="loadProg" hidden><div class="pbar"><i></i></div><div class="ptext"></div></div>
   <div id="loadStatus" class="status"></div>
 </section>
@@ -1628,7 +1633,7 @@ function setProg(box,frac,text){box.hidden=false;box.querySelector('i').style.wi
 function status(msg,err){const s=$('loadStatus');s.textContent=msg;s.className='status'+(err?' err':'');}
 function mode(){return document.querySelector('input[name=mode]:checked').value;}
 function targetBytes(){const v=parseFloat(String($('targetMB').value).replace(/[^\d.]/g,''));return isFinite(v)&&v>0?Math.floor(v*1e6):null;}
-function setBusy(b){S.busy=b;$('runBtn').disabled=b;$('fileIn').disabled=b;
+function setBusy(b){S.busy=b;$('runBtn').disabled=b;$('fileIn').disabled=b;$('gdBtn').disabled=b;
   document.querySelectorAll('#secSet input,#secSet select,#secSet button,#secImg input').forEach(e=>e.disabled=b);}
 
 /* プリセット（この端末のブラウザに保存） */
@@ -1889,6 +1894,73 @@ async function openCompare(img,no){
     blobB=blobB||blobA;const ub=URL.createObjectURL(blobB);cmpUrls.push(ub);$('cmpB').src=ub;
   }catch(e){$('cmpACap').textContent='元の画像を表示できませんでした';}
 }
+/* Googleドライブから選ぶ（ボタンを押したときだけ Google に接続する）
+   設定値は README.md の手順で Google Cloud に作ったもの。空のときはボタンを出さない */
+const GDRIVE={
+  clientId:'',   // OAuth クライアントID（〜.apps.googleusercontent.com）
+  apiKey:'',     // APIキー（公開ページのURLと Google Picker API だけに制限しておく）
+  appId:''       // プロジェクト番号（数字）
+};
+const GD={token:null,exp:0,tc:null,loading:null};
+function gdUsable(){return !!(GDRIVE.clientId&&GDRIVE.apiKey&&GDRIVE.appId)&&location.protocol==='https:'&&navigator.onLine!==false;}
+function gdShow(){$('gdRow').hidden=!gdUsable();}
+function gdScript(src){
+  return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.async=true;
+    s.onload=()=>res();s.onerror=()=>rej(new UserError('Googleに接続できませんでした。インターネットへの接続を確かめてください。'));document.head.append(s);});
+}
+function gdLoad(){
+  if(!GD.loading)GD.loading=Promise.all([gdScript('https://apis.google.com/js/api.js'),gdScript('https://accounts.google.com/gsi/client')])
+    .then(()=>new Promise((res,rej)=>gapi.load('picker',{callback:res,onerror:()=>rej(new UserError('Googleドライブの選択画面を読み込めませんでした。'))})))
+    .catch(e=>{GD.loading=null;throw e;});
+  return GD.loading;
+}
+function gdToken(){
+  return new Promise((res,rej)=>{
+    if(GD.token&&Date.now()<GD.exp)return res(GD.token);
+    if(!GD.tc)GD.tc=google.accounts.oauth2.initTokenClient({client_id:GDRIVE.clientId,scope:'https://www.googleapis.com/auth/drive.file',callback:()=>{}});
+    GD.tc.callback=r=>{if(r&&r.access_token){GD.token=r.access_token;GD.exp=Date.now()+((+r.expires_in||3600)-60)*1000;res(GD.token);}
+      else rej(new UserError('Googleへのログインまたは許可ができませんでした。'+(r&&r.error?'（'+r.error+'）':'')));};
+    GD.tc.error_callback=e=>{const t=e&&e.type;
+      rej(new UserError(t==='popup_failed_to_open'?'Googleのログイン画面（ポップアップ）を開けませんでした。もう一度「Googleドライブから選ぶ」を押してください。':
+        t==='popup_closed'?'Googleのログイン画面が閉じられたため、中止しました。':'Googleへのログインができませんでした。'));};
+    GD.tc.requestAccessToken({prompt:''});
+  });
+}
+function gdPick(token){
+  return new Promise(res=>{
+    const P=google.picker;
+    const view=new P.DocsView(P.ViewId.DOCS).setMimeTypes('application/pdf').setIncludeFolders(true).setSelectFolderEnabled(false);
+    const picker=new P.PickerBuilder().addView(view).enableFeature(P.Feature.SUPPORT_DRIVES).setOAuthToken(token).setDeveloperKey(GDRIVE.apiKey)
+      .setAppId(GDRIVE.appId).setLocale('ja').setTitle('圧縮するPDFを選んでください')
+      .setCallback(d=>{const a=d[P.Response.ACTION];
+        if(a===P.Action.PICKED){const doc=d[P.Response.DOCUMENTS][0];res({id:doc[P.Document.ID],name:doc[P.Document.NAME]||'drive.pdf'});}
+        else if(a===P.Action.CANCEL)res(null);}).build();
+    picker.setVisible(true);
+  });
+}
+async function gdFetch(f,token){
+  const r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(f.id)+'?alt=media&supportsAllDrives=true',{headers:{Authorization:'Bearer '+token}});
+  if(r.status===401){GD.token=null;throw new UserError('Googleのログインの有効期限が切れました。もう一度「Googleドライブから選ぶ」を押してください。');}
+  if(!r.ok)throw new UserError('Googleドライブからファイルを読み込めませんでした（'+r.status+'）。');
+  return new File([await r.blob()],/\.pdf$/i.test(f.name)?f.name:f.name+'.pdf',{type:'application/pdf'});
+}
+$('gdBtn').onclick=async()=>{
+  if(S.busy)return;
+  const pb=$('loadProg');
+  try{
+    status('Googleに接続しています…');
+    await gdLoad();
+    const token=await gdToken();
+    status('');
+    const f=await gdPick(token);
+    if(!f){status('');return;}
+    setBusy(true);setProg(pb,0,'Googleドライブから読み込んでいます…（'+f.name+'）');
+    let file;try{file=await gdFetch(f,token);}finally{pb.hidden=true;setBusy(false);}
+    openFile(file);
+  }catch(e){showError(e,$('loadStatus'));}
+};
+window.addEventListener('online',gdShow);window.addEventListener('offline',gdShow);gdShow();
+
 /* パスワードの入力 */
 function askPassword(name,msg){
   return new Promise(res=>{

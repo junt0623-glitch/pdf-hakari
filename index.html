@@ -1897,9 +1897,9 @@ async function openCompare(img,no){
 /* Googleドライブから選ぶ（ボタンを押したときだけ Google に接続する）
    設定値は README.md の手順で Google Cloud に作ったもの。空のときはボタンを出さない */
 const GDRIVE={
-  clientId:'',   // OAuth クライアントID（〜.apps.googleusercontent.com）
-  apiKey:'',     // APIキー（公開ページのURLと Google Picker API だけに制限しておく）
-  appId:''       // プロジェクト番号（数字）
+  clientId:'873250465141-25sn9lpunrvaknmbsqlt2e9735k1ed6c.apps.googleusercontent.com',   // OAuth クライアントID（〜.apps.googleusercontent.com）
+  apiKey:'AIzaSyAxnjypCbddkvncZpcTzQOqv0v0jMQyxcg',     // APIキー（公開ページのURLと Google Picker API だけに制限しておく）
+  appId:'873250465141'       // プロジェクト番号（数字）
 };
 const GD={token:null,exp:0,tc:null,loading:null};
 function gdUsable(){return !!(GDRIVE.clientId&&GDRIVE.apiKey&&GDRIVE.appId)&&location.protocol==='https:'&&navigator.onLine!==false;}

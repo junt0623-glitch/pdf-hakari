@@ -57,6 +57,9 @@ button{font:inherit;cursor:pointer}
 .chip button{border:0;background:#fff;color:var(--accent);padding:4px 10px}
 .chip button.del{padding:4px 8px;color:var(--sub);border-left:1px solid #ccd}
 .chip.on button:first-child{background:var(--accent2);color:#fff}
+.gdSave{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-top:8px;font-size:.9rem}
+.gdSave .ok{color:var(--ok)}
+.gdSave .ng{color:var(--ng)}
 .gdRow{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-top:10px}
 .link{border:0;background:none;color:var(--accent2);text-decoration:underline;padding:4px 0}
 .primary{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:12px 22px;font-size:1.05rem;font-weight:600}
@@ -74,6 +77,7 @@ button{font:inherit;cursor:pointer}
 .res p{margin:.3em 0}
 .parts{list-style:none;padding:0;margin:8px 0 0}
 .parts li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:8px 0;border-top:1px solid #e3e3dc}
+.parts li .gdSave{flex-basis:100%;margin-top:0}
 .imgList{display:flex;flex-direction:column;gap:8px}
 .img{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:8px;border:1px solid #e6e3da;border-radius:8px;align-items:start}
 .img .thumb{width:96px;height:72px;object-fit:contain;background:#f0efe9;border-radius:4px}
@@ -1841,7 +1845,9 @@ $('runBtn').onclick=async()=>{
           (protTot?'<p>「画質を守る」にした画像だけで '+fmtSize(protTot)+' あります。チェックを外すと小さくできる場合があります。</p>':''))+
         '<p>作成したファイル：'+esc(name)+'</p><p>サイズ：<b>'+fmtSize(r.res.size)+'</b>（'+fmtBytes(r.res.size)+'、元の '+Math.round(r.res.size/S.origSize*100)+'%）</p>'+
         '<p>画像の扱い：'+esc(levelName(r.level))+'</p>';
-      div.append(dlButton(r.res.blob,name));out.append(div);
+      div.append(dlButton(r.res.blob,name));
+      if(gdUsable())div.append(gdSaveUI([{blob:r.res.blob,name}],'Googleドライブに保存'));
+      out.append(div);
     }else{
       const lv=+$('splitQ').value;const r=await runSplit(t,lv,cueSettings(),prog);S.last=r;S.lastLevel=lv;
       const div=document.createElement('div');div.className='res '+(r.error?'ng':'ok');const n=r.parts.length;
@@ -1849,8 +1855,11 @@ $('runBtn').onclick=async()=>{
       if(!r.error){const ul=document.createElement('ul');ul.className='parts';
         r.parts.forEach((p,k)=>{const li=document.createElement('li');const name=baseName()+'_'+mb+'MB_'+(k+1)+'of'+n+'.pdf';
           li.innerHTML='<span><b>'+(k+1)+'/'+n+'</b>　'+p.from+'〜'+p.to+'ページ　'+fmtSize(p.res.size)+'</span><span class="hint">'+esc(name)+(p.reason?'　次との区切り：'+esc(p.reason):'')+'</span>';
-          li.append(dlButton(p.res.blob,name));ul.append(li);});
-        div.append(ul);}
+          li.append(dlButton(p.res.blob,name));
+          if(gdUsable())li.append(gdSaveUI([{blob:p.res.blob,name}],'Googleドライブに保存'));
+          ul.append(li);});
+        div.append(ul);
+        if(gdUsable()&&n>1)div.append(gdSaveUI(r.parts.map((p,k)=>({blob:p.res.blob,name:baseName()+'_'+mb+'MB_'+(k+1)+'of'+n+'.pdf'})),'すべてGoogleドライブに保存（'+n+'個）'));}
       out.append(div);
     }
     pb.hidden=true;renderImages();
@@ -1959,6 +1968,57 @@ $('gdBtn').onclick=async()=>{
     openFile(file);
   }catch(e){showError(e,$('loadStatus'));}
 };
+/* Googleドライブに保存（新しいファイルとして作るだけ。元のファイルは変えない） */
+GD.folder=null;   // このページを開いている間に使う保存先 {id,name}
+function gdPickFolder(token){
+  return new Promise(res=>{
+    const P=google.picker;
+    const view=new P.DocsView(P.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder');
+    const picker=new P.PickerBuilder().addView(view).enableFeature(P.Feature.SUPPORT_DRIVES).setOAuthToken(token).setDeveloperKey(GDRIVE.apiKey)
+      .setAppId(GDRIVE.appId).setLocale('ja').setTitle('保存先のフォルダを選んでください')
+      .setCallback(d=>{const a=d[P.Response.ACTION];
+        if(a===P.Action.PICKED){const doc=d[P.Response.DOCUMENTS][0];res({id:doc[P.Document.ID],name:doc[P.Document.NAME]||'フォルダ'});}
+        else if(a===P.Action.CANCEL)res(null);}).build();
+    picker.setVisible(true);
+  });
+}
+async function gdUpload(item,folder,token){
+  const meta={name:item.name,mimeType:'application/pdf',parents:[folder.id]};
+  const bd='pdfhakari'+Math.random().toString(36).slice(2);
+  const body=new Blob(['--'+bd+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+bd+'\r\nContent-Type: application/pdf\r\n\r\n',item.blob,'\r\n--'+bd+'--\r\n']);
+  const r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,webViewLink',
+    {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'multipart/related; boundary='+bd},body});
+  if(r.status===401){GD.token=null;throw new UserError('Googleのログインの有効期限が切れました。もう一度保存のボタンを押してください。');}
+  if(r.status===403||r.status===404){GD.folder=null;throw new UserError('「'+folder.name+'」には保存できませんでした。もう一度押して、別のフォルダを選んでください。');}
+  if(!r.ok)throw new UserError('Googleドライブに保存できませんでした（'+r.status+'）。');
+  return r.json();
+}
+// 保存ボタンの部品。items=[{blob,name}]
+function gdSaveUI(items,label){
+  const box=document.createElement('div');box.className='gdSave';
+  const btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent=label;
+  const msg=document.createElement('span');msg.className='hint';
+  const where=()=>GD.folder?'保存先：'+GD.folder.name:'最初の保存のときに、保存先のフォルダを選びます';
+  const chg=document.createElement('button');chg.type='button';chg.className='link';chg.textContent='保存先を変える';chg.hidden=!GD.folder;
+  msg.textContent=where();
+  const run=async change=>{
+    btn.disabled=true;chg.disabled=true;msg.className='hint';
+    try{
+      msg.textContent='Googleに接続しています…';
+      await gdLoad();const token=await gdToken();
+      if(change||!GD.folder){msg.textContent='保存先のフォルダを選んでください…';const f=await gdPickFolder(token);if(!f){msg.textContent=where();return;}GD.folder=f;}
+      const folder=GD.folder;const done=[];
+      for(let i=0;i<items.length;i++){
+        msg.textContent='「'+folder.name+'」に保存しています…'+(items.length>1?'（'+(i+1)+'/'+items.length+'）':'');
+        done.push(await gdUpload(items[i],folder,token));}
+      msg.className='ok';msg.textContent='「'+folder.name+'」に保存しました'+(items.length>1?'（'+items.length+'個）':'')+'。';
+      if(items.length===1&&done[0]&&done[0].webViewLink){const a=document.createElement('a');a.href=done[0].webViewLink;a.target='_blank';a.rel='noopener';a.textContent='ドライブで開く';msg.append(' ',a);}
+    }catch(e){msg.className='ng';msg.textContent=e instanceof UserError?e.message:'Googleドライブに保存できませんでした。';}
+    finally{btn.disabled=false;chg.disabled=false;chg.hidden=!GD.folder;}
+  };
+  btn.onclick=()=>run(false);chg.onclick=()=>run(true);
+  box.append(btn,msg,chg);return box;
+}
 window.addEventListener('online',gdShow);window.addEventListener('offline',gdShow);gdShow();
 
 /* パスワードの入力 */

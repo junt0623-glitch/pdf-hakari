@@ -1973,14 +1973,33 @@ GD.folder=null;   // このページを開いている間に使う保存先 {id,
 function gdPickFolder(token){
   return new Promise(res=>{
     const P=google.picker;
-    const view=new P.DocsView(P.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder');
+    // 「選ぶ」と同じ表示の種類（DOCS）で、フォルダだけを表示して選べるようにする
+    const view=new P.DocsView(P.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder');
     const picker=new P.PickerBuilder().addView(view).enableFeature(P.Feature.SUPPORT_DRIVES).setOAuthToken(token).setDeveloperKey(GDRIVE.apiKey)
-      .setAppId(GDRIVE.appId).setLocale('ja').setTitle('保存先のフォルダを選んでください')
+      .setAppId(GDRIVE.appId).setOrigin(location.protocol+'//'+location.host).setLocale('ja').setTitle('保存先のフォルダを選んでください')
       .setCallback(d=>{const a=d[P.Response.ACTION];
         if(a===P.Action.PICKED){const doc=d[P.Response.DOCUMENTS][0];res({id:doc[P.Document.ID],name:doc[P.Document.NAME]||'フォルダ'});}
         else if(a===P.Action.CANCEL)res(null);}).build();
     picker.setVisible(true);
   });
+}
+// マイドライブの「PDFはかり」フォルダ（このツールが作ったもの）を探し、無ければ作る
+GD.appFolder=null;
+const GD_APP_FOLDER='PDFはかり';
+async function gdApi(url,opt,token){
+  const r=await fetch(url,Object.assign({},opt,{headers:Object.assign({Authorization:'Bearer '+token},(opt&&opt.headers)||{})}));
+  if(r.status===401){GD.token=null;throw new UserError('Googleのログインの有効期限が切れました。もう一度保存のボタンを押してください。');}
+  if(!r.ok)throw new UserError('Googleドライブの「'+GD_APP_FOLDER+'」フォルダを用意できませんでした（'+r.status+'）。');
+  return r.json();
+}
+async function gdAppFolder(token){
+  if(GD.appFolder)return GD.appFolder;
+  const q="name='"+GD_APP_FOLDER+"' and mimeType='application/vnd.google-apps.folder' and 'root' in parents and trashed=false";
+  const l=await gdApi('https://www.googleapis.com/drive/v3/files?spaces=drive&pageSize=1&fields=files(id,name)&q='+encodeURIComponent(q),{method:'GET'},token);
+  let f=l.files&&l.files[0];
+  if(!f)f=await gdApi('https://www.googleapis.com/drive/v3/files?fields=id,name',{method:'POST',headers:{'Content-Type':'application/json; charset=UTF-8'},
+    body:JSON.stringify({name:GD_APP_FOLDER,mimeType:'application/vnd.google-apps.folder',parents:['root']})},token);
+  return GD.appFolder={id:f.id,name:f.name||GD_APP_FOLDER};
 }
 async function gdUpload(item,folder,token){
   const meta={name:item.name,mimeType:'application/pdf',parents:[folder.id]};
@@ -1989,7 +2008,7 @@ async function gdUpload(item,folder,token){
   const r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,webViewLink',
     {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'multipart/related; boundary='+bd},body});
   if(r.status===401){GD.token=null;throw new UserError('Googleのログインの有効期限が切れました。もう一度保存のボタンを押してください。');}
-  if(r.status===403||r.status===404){GD.folder=null;throw new UserError('「'+folder.name+'」には保存できませんでした。もう一度押して、別のフォルダを選んでください。');}
+  if(r.status===403||r.status===404){GD.folder=null;if(GD.appFolder&&GD.appFolder.id===folder.id)GD.appFolder=null;throw new UserError('「'+folder.name+'」には保存できませんでした。もう一度押して、別のフォルダを選んでください。');}
   if(!r.ok)throw new UserError('Googleドライブに保存できませんでした（'+r.status+'）。');
   return r.json();
 }
@@ -2000,13 +2019,16 @@ function gdSaveUI(items,label){
   const msg=document.createElement('span');msg.className='hint';
   const where=()=>GD.folder?'保存先：'+GD.folder.name:'最初の保存のときに、保存先のフォルダを選びます';
   const chg=document.createElement('button');chg.type='button';chg.className='link';chg.textContent='保存先を変える';chg.hidden=!GD.folder;
+  const auto=document.createElement('button');auto.type='button';auto.className='link';auto.textContent='保存先を選ばずに保存（マイドライブの「'+GD_APP_FOLDER+'」フォルダ）';
   msg.textContent=where();
-  const run=async change=>{
-    btn.disabled=true;chg.disabled=true;msg.className='hint';
+  // mode：'save'＝今の保存先（無ければ選ぶ） 'change'＝選び直す 'auto'＝「PDFはかり」フォルダ
+  const run=async mode=>{
+    btn.disabled=true;chg.disabled=true;auto.disabled=true;msg.className='hint';
     try{
       msg.textContent='Googleに接続しています…';
       await gdLoad();const token=await gdToken();
-      if(change||!GD.folder){msg.textContent='保存先のフォルダを選んでください…';const f=await gdPickFolder(token);if(!f){msg.textContent=where();return;}GD.folder=f;}
+      if(mode==='auto'){msg.textContent='「'+GD_APP_FOLDER+'」フォルダを用意しています…';GD.folder=await gdAppFolder(token);}
+      else if(mode==='change'||!GD.folder){msg.textContent='保存先のフォルダを選んでください…';const f=await gdPickFolder(token);if(!f){msg.textContent=where();return;}GD.folder=f;}
       const folder=GD.folder;const done=[];
       for(let i=0;i<items.length;i++){
         msg.textContent='「'+folder.name+'」に保存しています…'+(items.length>1?'（'+(i+1)+'/'+items.length+'）':'');
@@ -2014,10 +2036,10 @@ function gdSaveUI(items,label){
       msg.className='ok';msg.textContent='「'+folder.name+'」に保存しました'+(items.length>1?'（'+items.length+'個）':'')+'。';
       if(items.length===1&&done[0]&&done[0].webViewLink){const a=document.createElement('a');a.href=done[0].webViewLink;a.target='_blank';a.rel='noopener';a.textContent='ドライブで開く';msg.append(' ',a);}
     }catch(e){msg.className='ng';msg.textContent=e instanceof UserError?e.message:'Googleドライブに保存できませんでした。';}
-    finally{btn.disabled=false;chg.disabled=false;chg.hidden=!GD.folder;}
+    finally{btn.disabled=false;chg.disabled=false;auto.disabled=false;chg.hidden=!GD.folder;}
   };
-  btn.onclick=()=>run(false);chg.onclick=()=>run(true);
-  box.append(btn,msg,chg);return box;
+  btn.onclick=()=>run('save');chg.onclick=()=>run('change');auto.onclick=()=>run('auto');
+  box.append(btn,msg,chg,auto);return box;
 }
 window.addEventListener('online',gdShow);window.addEventListener('offline',gdShow);gdShow();
 
